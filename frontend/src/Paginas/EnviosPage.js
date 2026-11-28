@@ -34,6 +34,16 @@ const EnviosPage = () => {
     comentario: ""
   });
 
+  // ⏳ estado de envío en curso (progreso)
+  const [enviando, setEnviando] = useState(false);
+  const [progreso, setProgreso] = useState({ actual: 0, total: 0 });
+
+  const cerrarModal = () => {
+    if (enviando) return; // no cerrar mientras se procesa
+    setModalCerrar(false);
+    setEquipoSeleccionado(null);
+  };
+
   /* ============================
      🔄 CARGAR EQUIPOS EN PROCESO
   ============================ */
@@ -132,10 +142,14 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
      🚚 ENVÍO INDIVIDUAL
   ============================ */
   const cerrarProceso = async () => {
+    if (enviando) return;
+    setEnviando(true);
+    setProgreso({ actual: 0, total: 1 });
     try {
       await api.put(`/equipos/${equipoSeleccionado.id}/enviar`, {
         ...formCerrar
       });
+      setProgreso({ actual: 1, total: 1 });
 
       setModalCerrar(false);
       setEquipoSeleccionado(null);
@@ -146,6 +160,8 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
     } catch (err) {
       console.error("Error cerrando proceso:", err);
       alert("Error al cerrar el proceso");
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -153,21 +169,38 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
      🚀 ENVÍO MASIVO
   ============================ */
   const envioMasivo = async () => {
+    if (enviando) return;
+    const ids = [...seleccionados];
+
+    setEnviando(true);
+    setProgreso({ actual: 0, total: ids.length });
+
     try {
-      for (let id of seleccionados) {
-        await api.put(`/equipos/${id}/enviar`, {
-          comentario: formCerrar.comentario
-        });
-      }
+      // Una sola petición: el backend procesa todo en una transacción
+      const res = await api.put("/equipos/enviar-masivo", {
+        ids,
+        comentario: formCerrar.comentario
+      });
+
+      const { enviados = [], omitidos = [] } = res.data;
 
       setModalCerrar(false);
       setSeleccionados([]);
       setFormCerrar({ comentario: "" });
-
       cargarEquipos();
+
+      if (omitidos.length > 0) {
+        alert(
+          `Se enviaron ${enviados.length} de ${ids.length} equipos.\n` +
+          `No se enviaron (ya no estaban listos para envío): ${omitidos.join(", ")}`
+        );
+      }
     } catch (err) {
+      // Si falla, la transacción se revierte: no se envió ninguno
       console.error("Error en envío masivo:", err);
-      alert("Error en envío masivo");
+      alert("Error en el envío masivo. No se envió ningún equipo, intenta de nuevo.");
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -379,43 +412,67 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
 
         {/* MODAL */}
         {modalCerrar && (
-          <div className="envio-overlay" onClick={() => setModalCerrar(false)}>
+          <div className="envio-overlay" onClick={cerrarModal}>
             <div className="envio-modal" onClick={(e) => e.stopPropagation()}>
 
-              <div className="envio-icon">
+              <div className={`envio-icon ${enviando ? "enviando" : ""}`}>
                 <svg viewBox="0 0 24 24" style={{ transform: 'rotate(140deg)' }}>
                   <path d="M2 12l19-9-5 9 5 9-19-9z"/>
                 </svg>
               </div>
 
-              <h2>Confirmar envío</h2>
+              <h2>{enviando ? "Enviando..." : "Confirmar envío"}</h2>
 
-              <p className="envio-sub">
-                ¿Estás seguro que deseas enviar el equipo?
-                El equipo pasará a <b>Activos</b>
-              </p>
+              {enviando ? (
+                <div className="envio-progreso">
+                  <p className="envio-sub">
+                    Procesando {progreso.total}{" "}
+                    {progreso.total === 1 ? "equipo" : "equipos"}. No cierres esta ventana.
+                  </p>
+                  <div className="progreso-barra">
+                    <div className="progreso-relleno indeterminado" />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="envio-sub">
+                    {equipoSeleccionado
+                      ? "¿Estás seguro que deseas enviar el equipo?"
+                      : `¿Estás seguro que deseas enviar ${seleccionados.length} equipos?`}{" "}
+                    {equipoSeleccionado ? "El equipo pasará" : "Los equipos pasarán"} a <b>Activos</b>
+                  </p>
 
-              <textarea
-                placeholder="Comentario (opcional)"
-                value={formCerrar.comentario}
-                onChange={(e) =>
-                  setFormCerrar({ comentario: e.target.value })
-                }
-              />
+                  <textarea
+                    placeholder="Comentario (opcional)"
+                    value={formCerrar.comentario}
+                    onChange={(e) =>
+                      setFormCerrar({ comentario: e.target.value })
+                    }
+                  />
+                </>
+              )}
 
               <div className="envio-actions">
                 <button
                   className="btn-gold"
+                  disabled={enviando}
                   onClick={() =>
                     equipoSeleccionado ? cerrarProceso() : envioMasivo()
                   }
                 >
-                  Confirmar
+                  {enviando ? (
+                    <span className="btn-loading">
+                      <span className="mini-spinner" /> Enviando...
+                    </span>
+                  ) : (
+                    "Confirmar"
+                  )}
                 </button>
 
                 <button
                   className="btn-cancel"
-                  onClick={() => setModalCerrar(false)}
+                  disabled={enviando}
+                  onClick={cerrarModal}
                 >
                   Cancelar
                 </button>

@@ -999,26 +999,30 @@ app.put("/api/equipos/:id/cerrar", auth, async (req, res) => {
   const { acciones, diagnostico, comentario, tipo  } = req.body;
   const usuario_id = req.user.id;
 
-  try {
-    await pool.query("BEGIN");
+  // Cliente dedicado: la transacción debe ir por la MISMA conexión
+  const client = await pool.connect();
 
-    // 1️⃣ Obtener estado actual ANTES de cambiarlo
-    const estadoActual = await pool.query(`
+  try {
+    await client.query("BEGIN");
+
+    // 1️⃣ Obtener estado actual ANTES de cambiarlo (y bloquear la fila)
+    const estadoActual = await client.query(`
       SELECT es.nombre, es.id
       FROM equipos e
       JOIN estados es ON e.estado_id = es.id
       WHERE e.id = $1
+      FOR UPDATE OF e
     `, [id]);
 
     if (estadoActual.rows.length === 0) {
-      await pool.query("ROLLBACK");
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "Equipo no encontrado" });
     }
 
     const tipo = estadoActual.rows[0].nombre; // Reparacion | Mantenimiento
 
     // 2️⃣ Cambiar estado a Listo para envio
-    const equipoResult = await pool.query(`
+    const equipoResult = await client.query(`
       UPDATE equipos
       SET estado_id = 5
       WHERE id = $1
@@ -1027,7 +1031,7 @@ app.put("/api/equipos/:id/cerrar", auth, async (req, res) => {
     const equipo = equipoResult.rows[0];
 
     // 3️⃣ Registrar historial
-    await pool.query(`
+    await client.query(`
       INSERT INTO historial (
         equipo_id,
         usuario_id,
@@ -1048,7 +1052,7 @@ app.put("/api/equipos/:id/cerrar", auth, async (req, res) => {
       equipo.estado_id
     ]);
 
-    await pool.query("COMMIT");
+    await client.query("COMMIT");
 
     res.json({
       msg: `${tipo} finalizada correctamente`,
@@ -1056,9 +1060,11 @@ app.put("/api/equipos/:id/cerrar", auth, async (req, res) => {
     });
 
   } catch (err) {
-    await pool.query("ROLLBACK");
+    await client.query("ROLLBACK");
     console.error("❌ ERROR CERRANDO EQUIPO:", err);
     res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
@@ -1111,32 +1117,41 @@ app.get("/api/equipos/listos-envio", auth, async (req, res) => {
 });
 
 // -------------------------------------------------------------
-// 🟢 LISTAR EQUIPOS PARA ENVIO MASIVO
+// 🟢 ENVÍO MASIVO (todos los equipos en una sola petición)
 // -------------------------------------------------------------
 app.put("/api/equipos/enviar-masivo", auth, async (req, res) => {
   const { ids, comentario } = req.body;
   const usuario_id = req.user.id;
 
-  if (!ids || ids.length === 0) {
+  // Validar y normalizar ids (enteros únicos)
+  const idsLimpios = Array.isArray(ids)
+    ? [...new Set(ids.map(Number).filter(n => Number.isInteger(n) && n > 0))]
+    : [];
+
+  if (idsLimpios.length === 0) {
     return res.status(400).json({ error: "No hay equipos seleccionados" });
   }
 
+  // Cliente dedicado: la transacción debe ir por la MISMA conexión
+  const client = await pool.connect();
+
   try {
-    await pool.query("BEGIN");
+    await client.query("BEGIN");
 
-    for (const id of ids) {
-      // 1️⃣ actualizar estado
-      const result = await pool.query(`
-        UPDATE equipos
-        SET estado_id = 1
-        WHERE id = $1
-        RETURNING *;
-      `, [id]);
+    // 1️⃣ Pasar a Activo (1) solo los que están "Listos para envío" (5)
+    const actualizados = await client.query(`
+      UPDATE equipos
+      SET estado_id = 1
+      WHERE id = ANY($1::int[])
+        AND estado_id = 5
+      RETURNING id, estado_id;
+    `, [idsLimpios]);
 
-      const equipo = result.rows[0];
+    const enviados = actualizados.rows.map(r => r.id);
 
-      // 2️⃣ historial
-      await pool.query(`
+    // 2️⃣ Historial de todos en un solo INSERT
+    if (enviados.length > 0) {
+      await client.query(`
         INSERT INTO historial (
           equipo_id,
           usuario_id,
@@ -1144,24 +1159,33 @@ app.put("/api/equipos/enviar-masivo", auth, async (req, res) => {
           comentario,
           estado_final_id
         )
-        VALUES ($1, $2, $3, $4, $5)
+        SELECT eq_id, $2, $3, $4, 1
+        FROM unnest($1::int[]) AS eq_id
       `, [
-        id,
+        enviados,
         usuario_id,
         "ENVÍO MASIVO",
-        comentario || "Envío masivo realizado",
-        equipo.estado_id
+        comentario || "Envío masivo realizado"
       ]);
     }
 
-    await pool.query("COMMIT");
+    await client.query("COMMIT");
 
-    res.json({ msg: "Envío masivo exitoso" });
+    // Los que no se actualizaron: no existen o no estaban listos para envío
+    const omitidos = idsLimpios.filter(id => !enviados.includes(id));
+
+    res.json({
+      msg: `Se enviaron ${enviados.length} de ${idsLimpios.length} equipos`,
+      enviados,
+      omitidos
+    });
 
   } catch (err) {
-    await pool.query("ROLLBACK");
+    await client.query("ROLLBACK");
     console.error("❌ Error envío masivo:", err);
     res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
@@ -1173,26 +1197,30 @@ app.put("/api/equipos/:id/enviar", auth, async (req, res) => {
   const { comentario } = req.body; // opcional
   const usuario_id = req.user.id;
 
-  try {
-    await pool.query("BEGIN");
+  // Cliente dedicado: la transacción debe ir por la MISMA conexión
+  const client = await pool.connect();
 
-    // 1️⃣ Obtener estado actual ANTES de cambiarlo
-    const estadoActual = await pool.query(`
+  try {
+    await client.query("BEGIN");
+
+    // 1️⃣ Obtener estado actual ANTES de cambiarlo (y bloquear la fila)
+    const estadoActual = await client.query(`
       SELECT es.nombre, es.id
       FROM equipos e
       JOIN estados es ON e.estado_id = es.id
       WHERE e.id = $1
+      FOR UPDATE OF e
     `, [id]);
 
     if (estadoActual.rows.length === 0) {
-      await pool.query("ROLLBACK");
+      await client.query("ROLLBACK");
       return res.status(404).json({ error: "Equipo no encontrado" });
     }
 
     const estadoNombre = estadoActual.rows[0].nombre; // por ejemplo "Listo para envio"
 
     // 2️⃣ Cambiar estado a Activo (id = 1)
-    const equipoResult = await pool.query(`
+    const equipoResult = await client.query(`
       UPDATE equipos
       SET estado_id = 1
       WHERE id = $1
@@ -1201,7 +1229,7 @@ app.put("/api/equipos/:id/enviar", auth, async (req, res) => {
     const equipo = equipoResult.rows[0];
 
     // 3️⃣ Registrar historial
-    await pool.query(`
+    await client.query(`
       INSERT INTO historial (
         equipo_id,
         usuario_id,
@@ -1218,7 +1246,7 @@ app.put("/api/equipos/:id/enviar", auth, async (req, res) => {
       equipo.estado_id
     ]);
 
-    await pool.query("COMMIT");
+    await client.query("COMMIT");
 
     res.json({
       msg: `Equipo enviado y activado correctamente`,
@@ -1226,9 +1254,11 @@ app.put("/api/equipos/:id/enviar", auth, async (req, res) => {
     });
 
   } catch (err) {
-    await pool.query("ROLLBACK");
+    await client.query("ROLLBACK");
     console.error("❌ ERROR ENVIANDO EQUIPO:", err);
     res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
