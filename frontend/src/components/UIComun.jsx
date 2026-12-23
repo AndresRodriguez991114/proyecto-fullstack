@@ -19,6 +19,11 @@ const ESTADOS = {
   reparacion: "reparacion",
   retirado: "retirado",
   "listo para envio": "envio",
+  // Diademas
+  buena: "activo",
+  danada: "retirado",
+  "en reparacion": "reparacion",
+  "dada de baja": "otro",
 };
 
 export const EstadoBadge = ({ estado }) => {

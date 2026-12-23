@@ -21,10 +21,43 @@ const getDefaultApiUrl = () => {
 
 const api = axios.create({
   baseURL: process.env.REACT_APP_API_URL || getDefaultApiUrl(),
-  timeout: 10000,
+  // Render (plan gratis) se duerme sin uso y tarda 30-50 s en despertar
+  timeout: 60000,
 });
 
+/* -------------------------------------------------------------
+   ⏳ AVISO "EL SERVIDOR ESTÁ DESPERTANDO"
+   Si hay peticiones esperando más de 4 s, se emite el evento
+   "estado-servidor" con { lento: true }; al terminar, { lento: false }.
+   Lo escucha el componente AvisoServidor.
+------------------------------------------------------------- */
+const ESPERA_AVISO_MS = 4000;
+let pendientes = 0;
+let temporizador = null;
+let lento = false;
+
+const avisar = (valor) => {
+  if (lento === valor || typeof window === "undefined") return;
+  lento = valor;
+  window.dispatchEvent(new CustomEvent("estado-servidor", { detail: { lento: valor } }));
+};
+
+const empezarPeticion = () => {
+  pendientes += 1;
+  if (!temporizador) temporizador = setTimeout(() => avisar(true), ESPERA_AVISO_MS);
+};
+
+const terminarPeticion = () => {
+  pendientes = Math.max(0, pendientes - 1);
+  if (pendientes === 0) {
+    clearTimeout(temporizador);
+    temporizador = null;
+    avisar(false);
+  }
+};
+
 api.interceptors.request.use((config) => {
+  empezarPeticion();
   const token = localStorage.getItem("token");
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -33,8 +66,12 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    terminarPeticion();
+    return response;
+  },
   (error) => {
+    terminarPeticion();
     const originalRequest = error.config;
 
     if (

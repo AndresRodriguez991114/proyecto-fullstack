@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { NavLink, useNavigate, Link } from "react-router-dom";
 import Logo from "../images/Logo2.webp";
+import CambiarClaveModal from "../components/CambiarClaveModal";
+import { cerrarSesion } from "../auth/sesion";
 
 // ICONOS
 import {
@@ -12,11 +14,13 @@ import {
   Wrench,
   Truck,
   Settings,
-  LogOut
+  LogOut,
+  KeyRound
 } from "lucide-react";
 
 const Sidebar = ({ user, menuOpen, setMenuOpen }) => {
   const navigate = useNavigate();
+  const [cambiarClave, setCambiarClave] = useState(false);
   const isAdmin = user?.rol === "administrador" || user?.rol === "admin";
 
   return (
@@ -127,16 +131,27 @@ const Sidebar = ({ user, menuOpen, setMenuOpen }) => {
         <small>{user?.nombre || user?.email || "Usuario"}</small>
 
         <button
+          className="btn-cambiar-clave"
+          onClick={() => {
+            setMenuOpen(false);
+            setCambiarClave(true);
+          }}
+        >
+          <KeyRound size={16} /> Cambiar contraseña
+        </button>
+
+        <button
           className="btn-logout"
           onClick={() => {
-            localStorage.removeItem("token");
-            localStorage.removeItem("user");
+            cerrarSesion();
             navigate("/");
           }}
         >
-          <LogOut size={16} /> Sign out
+          <LogOut size={16} /> Cerrar sesión
         </button>
       </div>
+
+      {cambiarClave && <CambiarClaveModal onCerrar={() => setCambiarClave(false)} />}
 
     </aside>
   );

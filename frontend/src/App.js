@@ -11,6 +11,7 @@ import ConfiguracionPage from "./Paginas/ConfiguracionPage";
 import InicioPage from "./Paginas/InicioPage";
 import Dashboard from "./Paginas/Dashboard";
 import { NotificacionesProvider } from "./components/Notificaciones";
+import AvisoServidor from "./components/AvisoServidor";
 
 // Requiere sesión iniciada (cualquier rol)
 const conSesion = (pagina) => <ProtectedRoute>{pagina}</ProtectedRoute>;
@@ -21,6 +22,7 @@ const soloAdmin = (pagina) => <ProtectedRoute soloAdmin>{pagina}</ProtectedRoute
 function App() {
   return (
     <NotificacionesProvider>
+    <AvisoServidor />
     <BrowserRouter>
       <Routes>
         {/* 🔓 Pública: si ya hay sesión, lleva al inicio */}

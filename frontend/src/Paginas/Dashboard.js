@@ -17,7 +17,7 @@ const InicioPage = () => {
         equipos: "-",
         reparaciones: "-",
         Envios: "-",
-        Diademas: 0
+        Diademas: "-"
         
     });
 
@@ -42,18 +42,24 @@ useEffect(() => {
 
       const enviosTotal = Array.isArray(resEnvios.data) ? resEnvios.data.length : 0;
 
-      setStats({
+      setStats((prev) => ({
+        ...prev,
         equipos: equiposTotal,
         reparaciones: totalReparaciones,
-        Envios: enviosTotal,
-        Diademas: 0
-      });
+        Envios: enviosTotal
+      }));
     } catch (err) {
       console.error("Error cargando estadísticas:", err);
     }
   };
 
   fetchStats();
+
+  // Diademas aparte: si el módulo aún no está activado, no afecta lo demás
+  api
+    .get("/diademas")
+    .then(({ data }) => setStats((prev) => ({ ...prev, Diademas: Array.isArray(data) ? data.length : 0 })))
+    .catch(() => setStats((prev) => ({ ...prev, Diademas: "-" })));
 }, []);
 
 

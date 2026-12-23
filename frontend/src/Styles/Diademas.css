@@ -1,0 +1,115 @@
+/* ===== Página de Diademas ===== */
+.diademas-filtro {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text);
+}
+
+.tabla-diademas th,
+.tabla-diademas td {
+  white-space: nowrap;
+  padding: 10px 12px;
+}
+
+.tabla-diademas td.col-acciones {
+  width: 1%;
+}
+
+.tabla-diademas td.col-acciones .btn-small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.diademas-no-activado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.diademas-no-activado h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.diademas-no-activado p {
+  margin: 0;
+  max-width: 460px;
+  opacity: 0.8;
+  line-height: 1.5;
+}
+
+.diademas-modal textarea {
+  width: 100%;
+  min-height: 70px;
+  box-sizing: border-box;
+}
+
+.btn-crear:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Celular: cada diadema como tarjeta */
+@media (max-width: 768px) {
+  /* la tabla general pide 700px de ancho mínimo: aquí no hace falta */
+  .tabla-admin.tabla-diademas {
+    min-width: 0;
+  }
+
+  .tabla-diademas thead {
+    display: none;
+  }
+
+  .tabla-diademas,
+  .tabla-diademas tbody,
+  .tabla-diademas tr,
+  .tabla-diademas td {
+    display: block;
+    width: 100%;
+  }
+
+  .tabla-diademas tr:not(.fila-vacia):not(.fila-skeleton) {
+    margin-bottom: 12px;
+    padding: 8px 4px;
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+  }
+
+  .tabla-diademas td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 10px;
+    border: none;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .tabla-diademas td[data-label]::before {
+    content: attr(data-label);
+    font-weight: 600;
+    text-align: left;
+    opacity: 0.75;
+  }
+
+  .tabla-diademas td.col-acciones {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .tabla-diademas td.col-acciones::before {
+    margin-right: auto;
+  }
+}

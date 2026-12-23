@@ -7,6 +7,8 @@
   --hist-finalizado: #10b981;
   --hist-envio: var(--morado);
   --hist-otro: #94a3b8;
+  --hist-registro: #0ea5e9;
+  --hist-edicion: #f43f5e;
 
   position: fixed;
   inset: 0;
@@ -181,6 +183,13 @@
 .hist-item.mantenimiento { --c: var(--hist-mantenimiento); }
 .hist-item.finalizado    { --c: var(--hist-finalizado); }
 .hist-item.envio         { --c: var(--hist-envio); }
+.hist-item.registro      { --c: var(--hist-registro); }
+.hist-item.edicion       { --c: var(--hist-edicion); }
+
+/* Los cambios de una edición vienen uno por línea */
+.hist-detalle dd {
+  white-space: pre-line;
+}
 
 .hist-dot {
   position: relative;

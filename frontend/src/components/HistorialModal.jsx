@@ -16,6 +16,8 @@ const normalizar = (txt = "") =>
 // Clasifica cada registro según su acción, para color e ícono
 const categoria = (accion = "") => {
   const a = normalizar(accion);
+  if (a.startsWith("equipo editado")) return "edicion";
+  if (a.startsWith("equipo registrado") || a.startsWith("equipo importado")) return "registro";
   if (a.includes("envio")) return "envio";
   if (a.startsWith("fin")) return "finalizado";
   if (a.includes("mantenimiento")) return "mantenimiento";
@@ -29,6 +31,8 @@ const FILTROS = [
   { id: "mantenimiento", label: "Mantenimiento" },
   { id: "finalizado", label: "Finalizados" },
   { id: "envio", label: "Envíos" },
+  { id: "registro", label: "Registro" },
+  { id: "edicion", label: "Ediciones" },
 ];
 
 const ICONOS = {
@@ -39,6 +43,10 @@ const ICONOS = {
   ),
   mantenimiento: (
     <path d="M19.4 13a7.6 7.6 0 000-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 00-1.7-1L15 3h-4l-.4 2.6a7.7 7.7 0 00-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 000 2l-2.1 1.6 2 3.5 2.5-1a7.7 7.7 0 001.7 1L11 21h4l.4-2.6a7.7 7.7 0 001.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 110-7 3.5 3.5 0 010 7z" />
+  ),
+  registro: <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />,
+  edicion: (
+    <path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" />
   ),
   otro: <circle cx="12" cy="12" r="5" />,
 };
