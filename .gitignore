@@ -1,0 +1,5 @@
+# Red de seguridad para todo el repositorio:
+# ningún archivo .env (con credenciales) se sube a Git.
+.env
+.env.*
+!.env.example
