@@ -26,11 +26,56 @@ const ESTADOS = {
   "dada de baja": "otro",
 };
 
+// Cómo se muestran los estados que en la base de datos están sin tilde
+const ETIQUETAS = {
+  reparacion: "Reparación",
+  "listo para envio": "Listo para envío",
+};
+
+export const textoEstado = (estado) =>
+  ETIQUETAS[normalizar(estado)] || estado;
+
 export const EstadoBadge = ({ estado }) => {
   if (!estado) return <span className="estado-badge otro">Sin estado</span>;
   const clase = ESTADOS[normalizar(estado)] || "otro";
-  return <span className={`estado-badge ${clase}`}>{estado}</span>;
+  return <span className={`estado-badge ${clase}`}>{textoEstado(estado)}</span>;
 };
+
+/* =========================================================
+   📊 TARJETA DE ESTADÍSTICA
+   valor null/undefined/"-" muestra un esqueleto de carga.
+   color: violeta | azul | ambar | verde | rosa | gris
+   ========================================================= */
+export const TarjetaStat = ({ icono: Icono, valor, etiqueta, detalle, color = "violeta" }) => {
+  const cargando = valor === null || valor === undefined || valor === "-";
+  return (
+    <div className={`stat-card stat-${color}`}>
+      {Icono && (
+        <span className="stat-icono" aria-hidden="true">
+          <Icono size={22} strokeWidth={2} />
+        </span>
+      )}
+      <div className="stat-texto">
+        {cargando ? (
+          <span className="stat-valor sk-valor" aria-label="Cargando" />
+        ) : (
+          <span className="stat-valor">{valor}</span>
+        )}
+        <span className="stat-etiqueta">{etiqueta}</span>
+        {detalle && <span className="stat-detalle">{detalle}</span>}
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================
+   ⚖️ PIE DE PÁGINA (el año se calcula solo)
+   ========================================================= */
+export const PieLegal = ({ className = "" }) => (
+  <footer className={`admin-legal ${className}`.trim()}>
+    © {new Date().getFullYear()} Cloud + Inventory. Todos los derechos reservados.
+  </footer>
+);
 
 /* =========================================================
    ⏳ FILAS DE CARGA (skeleton) PARA TABLAS

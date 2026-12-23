@@ -1,9 +1,25 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
+import { Pencil, Trash2, X, ShieldCheck, User } from "lucide-react";
 import api from "../api";
 import { useForm } from "react-hook-form";
 import { FilasCargando, FilaVacia } from "../components/UIComun";
 
-const UsersPanel = ({ onTotalChange, openUserModal, setOpenUserModal, showSuccess, showError }) => {
+// Etiqueta de color para el rol
+export const RolBadge = ({ rol }) => {
+  const admin = ["administrador", "admin"].includes(String(rol).toLowerCase());
+  return (
+    <span className={`rol-badge ${admin ? "admin" : "usuario"}`}>
+      {admin ? <ShieldCheck size={13} /> : <User size={13} />}
+      {admin ? "Administrador" : "Usuario"}
+    </span>
+  );
+};
+
+const UsersPanel = ({ onUsuarios, openUserModal, setOpenUserModal, showSuccess, showError }) => {
+  // Se guarda en una ref para que un callback nuevo del padre no vuelva a pedir la lista
+  const onUsuariosRef = useRef(onUsuarios);
+  onUsuariosRef.current = onUsuarios;
+
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [serverMsg, setServerMsg] = useState("");
@@ -25,15 +41,14 @@ const UsersPanel = ({ onTotalChange, openUserModal, setOpenUserModal, showSucces
     try {
       const res = await api.get("/usuarios");
       setUsers(res.data || []);
-      if (typeof onTotalChange === "function")
-        onTotalChange(res.data?.length || 0);
+      onUsuariosRef.current?.(res.data || []);
     } catch (err) {
       console.error("Error fetch users:", err);
       setServerMsg("No se pudo obtener la lista de usuarios");
     } finally {
       setLoading(false);
     }
-  }, [onTotalChange]);
+  }, []);
 
   useEffect(() => {
     fetchUsers();
@@ -111,7 +126,7 @@ const handleDelete = async () => {
 
   return (
     <div className="users-panel">
-      <h2>Usuarios</h2>
+      <h2>Lista de usuarios</h2>
 
       <div className="users-grid">
         <div className="users-list">
@@ -143,7 +158,7 @@ const handleDelete = async () => {
                     <td>{u.id}</td>
                     <td>{u.nombre}</td>
                     <td>{u.email}</td>
-                    <td>{u.rol}</td>
+                    <td><RolBadge rol={u.rol} /></td>
 
                     <td>
 
@@ -153,15 +168,10 @@ const handleDelete = async () => {
                       <button
                         className="btn-small btn-edit"
                         title="Editar"
+                        aria-label={`Editar a ${u.nombre}`}
                         onClick={() => editarUsuario(u)}
                       >
-                        <i>
-                          <svg width="16" height="16" fill="currentColor">
-                            <path d="M12.854.854a.5.5 0 0 0-.708 0L10.5 2.5l2 2L14.146 
-                            2.854a.5.5 0 0 0 0-.708l-1.292-1.292zM10 3l-8 
-                            8V13h2l8-8-2-2z" />
-                          </svg>
-                        </i>
+                        <Pencil size={16} />
                       </button>
 
                       {/* ================================
@@ -171,22 +181,10 @@ const handleDelete = async () => {
                         <button
                           className="btn-small btn-delete"
                           title="Eliminar"
+                          aria-label={`Eliminar a ${u.nombre}`}
                           onClick={() => confirmarEliminar(u)}
                         >
-                          <i>
-                            <svg width="16" height="16" fill="currentColor">
-                            <path d="M5.5 5.5a.5.5 0 0 1 .5.5v6a.5.5 
-                            0 0 1-1 0v-6a.5.5 0 0 1 .5-.5zm5 
-                            0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 
-                            0v-6a.5.5 0 0 1 .5-.5z" />
-                            <path d="M14.5 3a1 1 0 0 1-1 
-                            1H13v9a2 2 0 0 1-2 
-                            2H5a2 2 0 0 1-2-2V4h-.5a1 1 
-                            0 0 1 0-2h3.1a2 2 0 0 1 
-                            1.9-1.5h2a2 2 0 0 1 1.9 
-                            1.5h3.1a1 1 0 0 1 1 1z" />
-                          </svg>
-                          </i>
+                          <Trash2 size={16} />
                         </button>
                       )}
 
@@ -209,40 +207,49 @@ const handleDelete = async () => {
             <div className="modal-header">
               <h2>{editingUser ? "Editar Usuario" : "Crear Nuevo Usuario"}</h2>
               <button
+                type="button"
                 className="modal-close"
+                aria-label="Cerrar"
                 onClick={() => {
                   setOpenUserModal(false);
                   reset();
                   setEditingUser(null);
                 }}
               >
-                ✖
+                <X size={20} />
               </button>
             </div>
 
             <form onSubmit={handleSubmit(onSubmit)} className="modal-form">
-              <label>Nombre</label>
-              <input {...register("nombre", { required: true })} />
+              <label htmlFor="us-nombre">Nombre</label>
+              <input id="us-nombre" placeholder="Ej. Ana Pérez" {...register("nombre", { required: true })} />
               {errors.nombre && <small className="err">Requerido</small>}
 
-              <label>Email</label>
+              <label htmlFor="us-email">Correo electrónico</label>
               <input
+                id="us-email"
+                type="email"
+                placeholder="nombre@empresa.com"
                 {...register("email", {
                   required: true,
                   pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
                 })}
               />
-              {errors.email && <small className="err">Email inválido</small>}
+              {errors.email && <small className="err">Correo inválido</small>}
 
-              <label>Contraseña</label>
+              <label htmlFor="us-clave">
+                Contraseña{editingUser && <span className="opcional"> (déjala vacía para no cambiarla)</span>}
+              </label>
               <input
+                id="us-clave"
                 type="password"
-                placeholder={editingUser ? "Opcional" : ""}
+                autoComplete="new-password"
+                placeholder={editingUser ? "Sin cambios" : "Mínimo 6 caracteres"}
                 {...register("password", editingUser ? {} : { required: true, minLength: 6 })}
               />
 
-              <label>Rol</label>
-              <select {...register("rol", { required: true })}>
+              <label htmlFor="us-rol">Rol</label>
+              <select id="us-rol" {...register("rol", { required: true })}>
                 <option value="usuario">Usuario</option>
                 <option value="administrador">Administrador</option>
               </select>
@@ -250,7 +257,7 @@ const handleDelete = async () => {
               {serverMsg && <p className="server-msg">{serverMsg}</p>}
 
               <button className="modal-save" type="submit" disabled={!isValid}>
-                {editingUser ? "Actualizar" : "Crear"}
+                {editingUser ? "Guardar cambios" : "Crear usuario"}
               </button>
 
             </form>

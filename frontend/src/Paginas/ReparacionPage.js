@@ -6,7 +6,7 @@ import "../Styles/ReparacionPage.css";
 import { createPortal } from "react-dom";
 import HistorialModal from "../components/HistorialModal";
 import { useToast } from "../components/Notificaciones";
-import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
+import { EstadoBadge, FilasCargando, FilaVacia, PieLegal, textoEstado } from "../components/UIComun";
 
 
 
@@ -257,6 +257,7 @@ const finalizarReparacion = async () => {
       <main className="admin-main">
         <Header
           title="Reparación / Mantenimiento"
+          descripcion="Equipos en taller: registrar trabajos y cerrar procesos"
           menuOpen={menuOpen}
           setMenuOpen={setMenuOpen}
         />
@@ -266,13 +267,15 @@ const finalizarReparacion = async () => {
                 <div className="modal-box" onClick={(e) => e.stopPropagation()}>
                   <div className="modal-header">
                     <h2>Finalizar reparación</h2>
-                    <button className="modal-close" onClick={cerrarModal}>×</button>
+                    <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrarModal}>×</button>
                   </div>
 
                   <div className="modal-form">
+                    <label htmlFor="rep-acciones">Acciones realizadas</label>
                     <textarea
+                      id="rep-acciones"
                       className="modal-textarea"
-                      placeholder=" Acciones realizadas"
+                      placeholder="Qué se hizo, repuestos cambiados…"
                       value={cierre.acciones}
                       onChange={(e) =>
                         setCierre({ ...cierre, acciones: e.target.value })
@@ -280,7 +283,9 @@ const finalizarReparacion = async () => {
                       required
                     />
 
+                    <label htmlFor="rep-fecha-cierre">Fecha de cierre</label>
                     <input
+                      id="rep-fecha-cierre"
                       type="date"
                       value={cierre.fecha}
                       onChange={(e) =>
@@ -424,7 +429,10 @@ const finalizarReparacion = async () => {
             <h3>Registrar reparación / mantenimiento</h3>
 
             <div className="form-grid">
+            <div className="campo">
+            <label htmlFor="rep-tipo">Tipo de trabajo</label>
             <select
+              id="rep-tipo"
               value={form.tipo}
               onChange={(e) => {
                 const tipoSeleccionado = e.target.value;
@@ -449,48 +457,69 @@ const finalizarReparacion = async () => {
                 <option>Reparación</option>
                 <option>Mantenimiento</option>
               </select>
+            </div>
 
-              <input
-                placeholder="Técnico responsable"
-                value={form.tecnico}
-                onChange={(e) => setForm({ ...form, tecnico: e.target.value })}
-              />
+              <div className="campo">
+                <label htmlFor="rep-tecnico">Técnico responsable</label>
+                <input
+                  id="rep-tecnico"
+                  placeholder="Nombre del técnico"
+                  value={form.tecnico}
+                  onChange={(e) => setForm({ ...form, tecnico: e.target.value })}
+                />
+              </div>
 
-              <textarea
-                placeholder="Diagnóstico"
-                value={form.diagnostico}
-                onChange={(e) => setForm({ ...form, diagnostico: e.target.value })}
-              />
+              <div className="campo">
+                <label htmlFor="rep-diagnostico">Diagnóstico</label>
+                <textarea
+                  id="rep-diagnostico"
+                  placeholder="Qué falla tiene el equipo"
+                  value={form.diagnostico}
+                  onChange={(e) => setForm({ ...form, diagnostico: e.target.value })}
+                />
+              </div>
 
-              <textarea
-                placeholder="Comentarios del equipo"
-                value={form.comentarios}
-                onChange={(e) => setForm({ ...form, comentarios: e.target.value })}
-              />
+              <div className="campo">
+                <label htmlFor="rep-comentarios">Comentarios <span className="opcional">(opcional)</span></label>
+                <textarea
+                  id="rep-comentarios"
+                  placeholder="Notas adicionales sobre el equipo"
+                  value={form.comentarios}
+                  onChange={(e) => setForm({ ...form, comentarios: e.target.value })}
+                />
+              </div>
 
-              <input
-                type="date"
-                value={form.fecha}
-                onChange={(e) => setForm({ ...form, fecha: e.target.value })}
-              />
+              <div className="campo">
+                <label htmlFor="rep-fecha">Fecha</label>
+                <input
+                  id="rep-fecha"
+                  type="date"
+                  value={form.fecha}
+                  onChange={(e) => setForm({ ...form, fecha: e.target.value })}
+                />
+              </div>
 
+              <div className="campo">
+              <label htmlFor="rep-estado">Estado del equipo</label>
               <select
+              id="rep-estado"
               value={form.estadoFinalId}
               onChange={(e) =>
                 setForm({ ...form, estadoFinalId: e.target.value })
               }
               required
             >
-              <option value="">Estado</option>
+              <option value="">Seleccione…</option>
 
               {estados
                 .filter((e) => estadosPermitidos.includes(e.nombre))
                 .map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.nombre}
+                    {textoEstado(e.nombre)}
                   </option>
                 ))}
             </select>
+              </div>
             </div>
 
             <button className="btn-primary" type="submit" disabled={procesando}>
@@ -499,9 +528,7 @@ const finalizarReparacion = async () => {
           </form>
         )}
 
-        <footer className="admin-legal">
-          © 2025 Cloud + Inventory. Todos los derechos reservados.
-        </footer>
+        <PieLegal />
       </main>
     </div>
   );

@@ -3,12 +3,31 @@ import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
 import api from "../api";
 import "../Styles/EquiposPage.css";
-import { Pencil, Trash2 } from "lucide-react";
+import {
+  Pencil,
+  Trash2,
+  Search,
+  SlidersHorizontal,
+  FileSpreadsheet,
+  Plus,
+  X,
+  Laptop,
+  CheckCircle2,
+  Wrench,
+  Truck,
+} from "lucide-react";
 import HistorialModal from "../components/HistorialModal";
 import CampoConCrear from "../components/CampoConCrear";
 import ImportarEquiposModal from "../components/ImportarEquiposModal";
 import { useToast } from "../components/Notificaciones";
-import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
+import {
+  EstadoBadge,
+  FilasCargando,
+  FilaVacia,
+  PieLegal,
+  TarjetaStat,
+  textoEstado,
+} from "../components/UIComun";
 
 
 const EquiposPage = () => {
@@ -106,6 +125,14 @@ const departamentosFiltro = obtenerOpciones(equipos, "departamento");
 const tiposFiltro = obtenerOpciones(equipos, "tipo");
 const marcasFiltro = obtenerOpciones(equipos, "marca");
 const estadosFiltro = obtenerOpciones(equipos, "estado");
+
+// Cuántos filtros del panel están puestos (la búsqueda no cuenta)
+const filtrosActivos = ["usuario_nombre", "departamento", "tipo", "marca", "estado"]
+  .filter((campo) => filtros[campo]).length;
+
+// Equipos por estado (sin importar tildes ni mayúsculas)
+const contarEstado = (estado) =>
+  equipos.filter((e) => sinTildes(e.estado).trim() === estado).length;
 
     /* =======================
      📥 LISTAS
@@ -398,24 +425,8 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
         { titulo: editando ? "Equipo actualizado" : "Equipo creado" }
       );
 
-      // ✅ Cerrar modal y limpiar estados
-      setShowModal(false);
-      setModoEdicion(false);
-      setEquipoEditando(null);
-
-      // 🧼 Reset del formulario
-      setNuevoEquipo({
-        serial: "",
-        sn: "",
-        tipo_id: "",
-        marca_id: "",
-        modelo_id: "",
-        estado_id: "",
-        usuario_asignado: null,
-        departamento_id: null,
-        proveedor: "",
-        observaciones: ""
-      });
+      // ✅ Cerrar modal y limpiar el formulario
+      cerrarFormulario();
 
       // 🔄 Refrescar listado
       fetchEquipos();
@@ -431,6 +442,38 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
 
       setFormError(msg);
     }
+  };
+
+  const FORMULARIO_VACIO = {
+    serial: "",
+    sn: "",
+    tipo_id: "",
+    marca_id: "",
+    modelo_id: "",
+    estado_id: "",
+    fecha_ingreso: "",
+    usuario_asignado: null,
+    departamento_id: null,
+    proveedor: "",
+    observaciones: ""
+  };
+
+  // Cierra el formulario y lo deja limpio, para que "Registrar" nunca
+  // abra con los datos (ni el modo edición) de un equipo anterior.
+  const cerrarFormulario = () => {
+    setShowModal(false);
+    setModoEdicion(false);
+    setEquipoEditando(null);
+    setNuevoEquipo(FORMULARIO_VACIO);
+    setFormError("");
+  };
+
+  const abrirRegistro = () => {
+    setModoEdicion(false);
+    setEquipoEditando(null);
+    setNuevoEquipo(FORMULARIO_VACIO);
+    setFormError("");
+    setShowModal(true);
   };
 
   // 🚀 NUEVO: Abrir modal de detalle
@@ -519,73 +562,67 @@ const validarFormulario = () => {
       <Sidebar user={user} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
 
       <main className="admin-main">
-        <Header title="Equipos" menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
+        <Header
+          title="Equipos"
+          descripcion="Inventario de equipos: registro, búsqueda e historial"
+          menuOpen={menuOpen}
+          setMenuOpen={setMenuOpen}
+        />
 
         <section className="inicio-stats">
-          <div className="stat-card">
-            <h2>{equiposFiltrados.length}</h2>
-            <p>Total Equipos</p>
-          </div>
+          <TarjetaStat icono={Laptop} color="violeta" valor={loading ? null : equipos.length}
+            etiqueta="Total de equipos" detalle="Registrados en el inventario" />
+          <TarjetaStat icono={CheckCircle2} color="verde" valor={loading ? null : contarEstado("activo")}
+            etiqueta="Activos" detalle="En uso o disponibles" />
+          <TarjetaStat icono={Wrench} color="ambar"
+            valor={loading ? null : contarEstado("reparacion") + contarEstado("mantenimiento")}
+            etiqueta="En taller" detalle="Mantenimiento o reparación" />
+          <TarjetaStat icono={Truck} color="azul" valor={loading ? null : contarEstado("listo para envio")}
+            etiqueta="Listos para envío" detalle="Esperando ser enviados" />
         </section>
 
-        <div className="btn-wrap">
-          <button
-            className="btn-crear"
-            onClick={() => setShowModal(true)}
-          >
-            + Registrar Equipo
-          </button>
-          <button
-            className="btn-crear btn-importar"
-            onClick={() => setMostrarImportar(true)}
-          >
-            Importar Excel
-          </button>
-        </div>
-
-        <div className="equipos-toolbar">
-          
-          {/* IZQUIERDA */}
-          <div className="toolbar-left">
-            <div className="buscador-equipos">
-              <input
-                type="search"
-                placeholder="Buscar por serial, S/N, modelo, usuario…"
-                aria-label="Buscar equipos"
-                value={filtros.search}
-                onChange={(e) =>
-                  setFiltros({ ...filtros, search: e.target.value })
-                }
-              />
-              {filtros.search && (
-                <span className="buscador-resultados">
-                  {equiposFiltrados.length} resultado{equiposFiltrados.length === 1 ? "" : "s"}
-                </span>
-              )}
-            </div>
+        <div className="barra-herramientas">
+          <div className="barra-busqueda">
+            <Search size={17} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Buscar por serial, S/N, modelo, usuario…"
+              aria-label="Buscar equipos"
+              value={filtros.search}
+              onChange={(e) =>
+                setFiltros({ ...filtros, search: e.target.value })
+              }
+            />
           </div>
+          {(filtros.search || filtrosActivos > 0) && !loading && (
+            <span className="barra-resultados">
+              {equiposFiltrados.length} resultado{equiposFiltrados.length === 1 ? "" : "s"}
+            </span>
+          )}
 
-          {/* DERECHA */}
-          <div className="toolbar-right">
+          <span className="barra-espacio" />
+
+          <div className="barra-acciones">
+          <div className="filtro-ancla">
             <button
-              className="btn-filter"
+              type="button"
+              className={`btn-barra ${filtrosActivos > 0 ? "activo" : ""}`}
               onClick={() => setMostrarFiltro(!mostrarFiltro)}
-              title="Filtrar"
+              aria-expanded={mostrarFiltro}
             >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-              <path d="M3 4h18l-7 8v6l-4 2v-8L3 4z"/>
-            </svg>
+              <SlidersHorizontal size={16} />
+              Filtros
+              {filtrosActivos > 0 && <span className="contador">{filtrosActivos}</span>}
             </button>
 
             {mostrarFiltro && (
-              <div
-                className="filtro-overlay"
-                onClick={() => setMostrarFiltro(false)}
-              >
+              <>
                 <div
-                  className="filtro-panel"
-                  onClick={(e) => e.stopPropagation()}
-                >           
+                  className="filtro-overlay"
+                  onClick={() => setMostrarFiltro(false)}
+                />
+                <div className="filtro-panel">
+                <p className="filtro-titulo">Filtrar equipos</p>
                 <select
                   value={filtros.usuario_nombre}
                   onChange={(e) =>
@@ -643,25 +680,43 @@ const validarFormulario = () => {
                 >
                   <option value="">Estado</option>
                   {estadosFiltro.map(e => (
-                    <option key={e} value={e}>{e}</option>
+                    <option key={e} value={e}>{textoEstado(e)}</option>
                   ))}
                 </select>
 
                 <div className="filtro-actions">
-                  <button onClick={() => { cargarEquipos(); setMostrarFiltro(false);}}
-                    > Aplicar
-                  </button>
-                  
                   <button
+                    type="button"
                     className="ghost"
                     onClick={limpiarFiltros}
                   >
                     Limpiar
                   </button>
+                  <button type="button" onClick={() => { cargarEquipos(); setMostrarFiltro(false);}}>
+                    Aplicar
+                  </button>
                 </div>
               </div>
-              </div>
+              </>
             )}
+          </div>
+
+            <button
+              type="button"
+              className="btn-barra"
+              onClick={() => setMostrarImportar(true)}
+            >
+              <FileSpreadsheet size={16} />
+              Importar Excel
+            </button>
+            <button
+              type="button"
+              className="btn-primario"
+              onClick={abrirRegistro}
+            >
+              <Plus size={17} />
+              Registrar equipo
+            </button>
           </div>
         </div>
 
@@ -814,16 +869,37 @@ const validarFormulario = () => {
         {/* MODAL CREAR EQUIPO       */}
         {/* ========================= */}
         {showModal && (
-          <div className="equipos-overlay" onClick={() => setShowModal(false)}>
-            <div className="equipos-modal" onClick={(e) => e.stopPropagation()}>
-              
-              <h2>Registrar Equipo</h2>
+          <div className="equipos-overlay" onClick={cerrarFormulario}>
+            <div
+              className="equipos-modal equipos-modal-form"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="titulo-form-equipo"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="equipos-modal-cabecera">
+                <h2 id="titulo-form-equipo">
+                  {modoEdicion ? "Editar equipo" : "Registrar equipo"}
+                </h2>
+                <button
+                  type="button"
+                  className="equipos-modal-x"
+                  aria-label="Cerrar"
+                  onClick={cerrarFormulario}
+                >
+                  <X size={20} />
+                </button>
+              </div>
 
+              <div className="equipos-modal-cuerpo">
+              <p className="form-seccion">Identificación</p>
               <div className="form-row">
-                <div className="campo-con-aviso">
+                <div className="campo">
+                  <label htmlFor="eq-serial">Serial</label>
                   <input
+                    id="eq-serial"
                     type="text"
-                    placeholder="Serial"
+                    placeholder="Ej. K100"
                     value={nuevoEquipo.serial}
                     aria-invalid={Boolean(serialRepetido)}
                     className={serialRepetido ? "campo-aviso" : ""}
@@ -836,10 +912,12 @@ const validarFormulario = () => {
                   )}
                 </div>
 
-                <div className="campo-con-aviso">
+                <div className="campo">
+                  <label htmlFor="eq-sn">S/N (número de serie)</label>
                   <input
+                    id="eq-sn"
                     type="text"
-                    placeholder="S/N"
+                    placeholder="Ej. SN-001"
                     value={nuevoEquipo.sn}
                     aria-invalid={Boolean(snRepetido)}
                     className={snRepetido ? "campo-error" : ""}
@@ -853,150 +931,197 @@ const validarFormulario = () => {
                 </div>
               </div>
 
+              <p className="form-seccion">Equipo</p>
               <div className="form-row">
-                <select
-                  value={nuevoEquipo.tipo_id}
-                  onChange={(e) =>
-                    setNuevoEquipo({
-                      ...nuevoEquipo,
-                      tipo_id: e.target.value,
-                      marca_id: "",
-                      modelo_id: ""
-                    })
-                  }
-                >
-                  <option value="">Seleccione Tipo</option>
-                  {tipos.map(t => (
-                    <option key={t.id} value={t.id}>{t.nombre}</option>
-                  ))}
-                </select>
-
-                <CampoConCrear
-                  etiqueta="marca"
-                  placeholder="Nombre de la nueva marca"
-                  deshabilitado={!nuevoEquipo.tipo_id}
-                  onCrear={crearMarca}
-                >
+                <div className="campo">
+                  <label htmlFor="eq-tipo">Tipo</label>
                   <select
-                    value={nuevoEquipo.marca_id}
-                    disabled={!nuevoEquipo.tipo_id}
+                    id="eq-tipo"
+                    value={nuevoEquipo.tipo_id}
                     onChange={(e) =>
                       setNuevoEquipo({
                         ...nuevoEquipo,
-                        marca_id: e.target.value,
+                        tipo_id: e.target.value,
+                        marca_id: "",
                         modelo_id: ""
                       })
                     }
                   >
-                    <option value="">Seleccione Marca</option>
-                    {marcas.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.nombre}
+                    <option value="">Seleccione…</option>
+                    {tipos.map(t => (
+                      <option key={t.id} value={t.id}>{t.nombre}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="campo">
+                  <label htmlFor="eq-marca">Marca</label>
+                  <CampoConCrear
+                    etiqueta="marca"
+                    placeholder="Nombre de la nueva marca"
+                    deshabilitado={!nuevoEquipo.tipo_id}
+                    onCrear={crearMarca}
+                  >
+                    <select
+                      id="eq-marca"
+                      value={nuevoEquipo.marca_id}
+                      disabled={!nuevoEquipo.tipo_id}
+                      onChange={(e) =>
+                        setNuevoEquipo({
+                          ...nuevoEquipo,
+                          marca_id: e.target.value,
+                          modelo_id: ""
+                        })
+                      }
+                    >
+                      <option value="">
+                        {nuevoEquipo.tipo_id ? "Seleccione…" : "Elija primero el tipo"}
+                      </option>
+                      {marcas.map(m => (
+                        <option key={m.id} value={m.id}>
+                          {m.nombre}
                         </option>
-                    ))}
-                  </select>
-                </CampoConCrear>
+                      ))}
+                    </select>
+                  </CampoConCrear>
+                </div>
               </div>
 
               <div className="form-row">
-                <CampoConCrear
-                  etiqueta="modelo"
-                  placeholder="Nombre del nuevo modelo"
-                  deshabilitado={!nuevoEquipo.marca_id}
-                  onCrear={crearModelo}
-                >
-                  <select
-                    value={nuevoEquipo.modelo_id}
-                    disabled={!nuevoEquipo.marca_id}
-                    onChange={(e) =>
-                      setNuevoEquipo({
-                        ...nuevoEquipo,
-                        modelo_id: e.target.value
-                      })
-                    }
+                <div className="campo">
+                  <label htmlFor="eq-modelo">Modelo</label>
+                  <CampoConCrear
+                    etiqueta="modelo"
+                    placeholder="Nombre del nuevo modelo"
+                    deshabilitado={!nuevoEquipo.marca_id}
+                    onCrear={crearModelo}
                   >
-                    <option value="">Seleccione Modelo</option>
-                    {modelosFiltrados.map(mo => (
-                      <option key={mo.id} value={mo.id}>{mo.nombre}</option>
-                    ))}
-                  </select>
-                </CampoConCrear>
+                    <select
+                      id="eq-modelo"
+                      value={nuevoEquipo.modelo_id}
+                      disabled={!nuevoEquipo.marca_id}
+                      onChange={(e) =>
+                        setNuevoEquipo({
+                          ...nuevoEquipo,
+                          modelo_id: e.target.value
+                        })
+                      }
+                    >
+                      <option value="">
+                        {nuevoEquipo.marca_id ? "Seleccione…" : "Elija primero la marca"}
+                      </option>
+                      {modelosFiltrados.map(mo => (
+                        <option key={mo.id} value={mo.id}>{mo.nombre}</option>
+                      ))}
+                    </select>
+                  </CampoConCrear>
+                </div>
 
-                <input
-                  type="text"
-                  placeholder="Proveedor (donde se compró)"
-                  value={nuevoEquipo.proveedor || ""}
-                  onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, proveedor: e.target.value })}
-                />
+                <div className="campo">
+                  <label htmlFor="eq-proveedor">Proveedor <span className="opcional">(opcional)</span></label>
+                  <input
+                    id="eq-proveedor"
+                    type="text"
+                    placeholder="Dónde se compró"
+                    value={nuevoEquipo.proveedor || ""}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, proveedor: e.target.value })}
+                  />
+                </div>
               </div>
 
               <div className="form-row">
-                <input
-                  type="date"
-                  value={nuevoEquipo.fecha_ingreso || ""}
-                  onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, fecha_ingreso: e.target.value })}
-                />
+                <div className="campo">
+                  <label htmlFor="eq-fecha">Fecha de ingreso</label>
+                  <input
+                    id="eq-fecha"
+                    type="date"
+                    value={nuevoEquipo.fecha_ingreso || ""}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, fecha_ingreso: e.target.value })}
+                  />
+                </div>
 
-                <select
-                  value={nuevoEquipo.estado_id}
-                  onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, estado_id: e.target.value })}
-                >
-                  <option value="">Seleccione estado</option>
-                  {estados.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-row">
-                <select
-                  value={nuevoEquipo.usuario_asignado || ""}
-                  onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, usuario_asignado: e.target.value })}
-                >
-                  <option value="">Usuario Asignado</option>
-                  {usuarios.map(u => (
-                    <option key={u.id} value={u.id}>
-                      {u.nombre} — {u.email}
-                    </option>
-                  ))}
-                </select>
-
-                <CampoConCrear
-                  etiqueta="departamento"
-                  placeholder="Nombre del nuevo departamento"
-                  onCrear={crearDepartamento}
-                >
+                <div className="campo">
+                  <label htmlFor="eq-estado">Estado</label>
                   <select
-                    value={nuevoEquipo.departamento_id || ""}
-                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, departamento_id: e.target.value })}
+                    id="eq-estado"
+                    value={nuevoEquipo.estado_id}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, estado_id: e.target.value })}
                   >
-                    <option value="">Seleccione Departamento</option>
-                    {departamentos.map(d => (
-                      <option key={d.id} value={d.id}>{d.nombre}</option>
+                    <option value="">Seleccione…</option>
+                    {estados.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {textoEstado(e.nombre)}
+                      </option>
                     ))}
                   </select>
-                </CampoConCrear>
+                </div>
+              </div>
+
+              <p className="form-seccion">Asignación</p>
+              <div className="form-row">
+                <div className="campo">
+                  <label htmlFor="eq-usuario">Usuario asignado <span className="opcional">(opcional)</span></label>
+                  <select
+                    id="eq-usuario"
+                    value={nuevoEquipo.usuario_asignado || ""}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, usuario_asignado: e.target.value })}
+                  >
+                    <option value="">Sin asignar</option>
+                    {usuarios.map(u => (
+                      <option key={u.id} value={u.id}>
+                        {u.nombre} — {u.email}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="campo">
+                  <label htmlFor="eq-depto">Departamento <span className="opcional">(opcional)</span></label>
+                  <CampoConCrear
+                    etiqueta="departamento"
+                    placeholder="Nombre del nuevo departamento"
+                    onCrear={crearDepartamento}
+                  >
+                    <select
+                      id="eq-depto"
+                      value={nuevoEquipo.departamento_id || ""}
+                      onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, departamento_id: e.target.value })}
+                    >
+                      <option value="">Sin departamento</option>
+                      {departamentos.map(d => (
+                        <option key={d.id} value={d.id}>{d.nombre}</option>
+                      ))}
+                    </select>
+                  </CampoConCrear>
+                </div>
               </div>
 
               <div className="form-row full">
-                <textarea
-                  placeholder="Observaciones del equipo"
-                  value={nuevoEquipo.observaciones || ""}
-                  onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, observaciones: e.target.value })}
-                />
+                <div className="campo">
+                  <label htmlFor="eq-obs">Observaciones <span className="opcional">(opcional)</span></label>
+                  <textarea
+                    id="eq-obs"
+                    placeholder="Estado físico, accesorios, notas…"
+                    value={nuevoEquipo.observaciones || ""}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, observaciones: e.target.value })}
+                  />
+                </div>
               </div>
 
                 {formError && (
-                  <div className="form-error-box">
+                  <div className="form-error-box" role="alert">
                     {formError}
                   </div>
                 )}
+              </div>
 
               {/* Botones */}
-              <button className="equipos-btn-save" onClick={guardarEquipo}>Guardar</button>
-              <button className="equipos-btn-close" onClick={() => setShowModal(false)}>Cancelar</button>
+              <div className="equipos-modal-pie">
+                <button type="button" className="equipos-btn-close" onClick={cerrarFormulario}>Cancelar</button>
+                <button type="button" className="equipos-btn-save" onClick={guardarEquipo}>
+                  {modoEdicion ? "Guardar cambios" : "Registrar equipo"}
+                </button>
+              </div>
 
             </div>
           </div>
@@ -1156,9 +1281,7 @@ const validarFormulario = () => {
           </button>
         </div>
 
-        <footer className="admin-legal">
-          © 2025 Cloud + Inventory. Todos los derechos reservados.
-        </footer>
+        <PieLegal />
       </main>
     </div>
   );

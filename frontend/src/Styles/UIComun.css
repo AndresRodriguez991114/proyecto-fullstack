@@ -122,3 +122,304 @@
 .estado-vacio-btn:hover {
   background: rgba(143, 85, 255, 0.12);
 }
+
+/* =========================================================
+   📊 TARJETAS DE ESTADÍSTICAS
+   ========================================================= */
+.inicio-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin: 0 0 24px;
+}
+
+.stat-card {
+  --acento: #8f55ff;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  animation: cardPop 0.35s ease;
+  min-width: 0;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+
+.stat-violeta { --acento: #7c3aed; }
+.stat-azul    { --acento: #2563eb; }
+.stat-ambar   { --acento: #d97706; }
+.stat-verde   { --acento: #059669; }
+.stat-rosa    { --acento: #e11d48; }
+.stat-gris    { --acento: #475569; }
+
+[data-theme="dark"] .stat-violeta { --acento: #a78bfa; }
+[data-theme="dark"] .stat-azul    { --acento: #60a5fa; }
+[data-theme="dark"] .stat-ambar   { --acento: #fbbf24; }
+[data-theme="dark"] .stat-verde   { --acento: #34d399; }
+[data-theme="dark"] .stat-rosa    { --acento: #fb7185; }
+[data-theme="dark"] .stat-gris    { --acento: #94a3b8; }
+
+.stat-icono {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  color: var(--acento);
+  background: color-mix(in srgb, var(--acento) 13%, transparent);
+}
+
+.stat-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stat-valor {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-etiqueta {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.stat-detalle {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text);
+  opacity: 0.65;
+}
+
+.sk-valor {
+  display: block;
+  width: 48px;
+  height: 26px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    rgba(127, 127, 127, 0.12) 25%,
+    rgba(127, 127, 127, 0.26) 50%,
+    rgba(127, 127, 127, 0.12) 75%
+  );
+  background-size: 200% 100%;
+  animation: skShimmer 1.2s infinite linear;
+}
+
+/* En celular: 2 columnas que ocupan todo el ancho */
+@media (max-width: 768px) {
+  .inicio-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .stat-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .stat-icono {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+
+  .stat-valor {
+    font-size: 22px;
+  }
+
+  .stat-etiqueta {
+    font-size: 13px;
+  }
+}
+
+/* =========================================================
+   🧰 BARRA DE HERRAMIENTAS (búsqueda + filtros + acciones)
+   ========================================================= */
+.barra-herramientas {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.barra-busqueda {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 460px;
+}
+
+.barra-busqueda > svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.barra-busqueda input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 42px;
+  padding: 0 14px 0 38px;
+  border-radius: 10px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.barra-busqueda input:focus {
+  outline: none;
+  border-color: var(--morado);
+  box-shadow: 0 0 0 3px rgba(143, 85, 255, 0.18);
+}
+
+.barra-resultados {
+  font-size: 13px;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
+.barra-espacio {
+  flex: 1;
+}
+
+.barra-acciones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Botones de la barra */
+.btn-barra {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--input-border);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s, transform 0.15s;
+}
+
+.btn-barra:hover:not(:disabled) {
+  border-color: var(--morado);
+  color: var(--morado);
+}
+
+.btn-barra:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-barra.activo {
+  border-color: var(--morado);
+  color: var(--morado);
+  background: rgba(143, 85, 255, 0.08);
+}
+
+.btn-barra .contador {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--morado);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.btn-primario {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--morado-oscuro), var(--morado));
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(94, 47, 184, 0.25);
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+}
+
+.btn-primario:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(94, 47, 184, 0.35);
+}
+
+.btn-primario:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-barra:focus-visible,
+.btn-primario:focus-visible {
+  outline: 2px solid var(--morado);
+  outline-offset: 2px;
+}
+
+/* Contenedor del panel de filtros: el panel se abre debajo del botón */
+.filtro-ancla {
+  position: relative;
+}
+
+@media (max-width: 768px) {
+  .barra-busqueda {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .barra-espacio {
+    display: none;
+  }
+
+  .barra-acciones {
+    flex: 1;
+  }
+
+  .barra-acciones > .btn-primario {
+    flex: 1;
+  }
+}
+
+/* La barra ya deja su margen: la tabla no necesita otro encima */
+.barra-herramientas + .tabla-contenedor {
+  margin-top: 0;
+}

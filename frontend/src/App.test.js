@@ -35,15 +35,15 @@ test('muestra estado de carga mientras se procesa el login', async () => {
     </MemoryRouter>
   );
 
-  fireEvent.change(screen.getByPlaceholderText('Email ID'), {
+  fireEvent.change(screen.getByPlaceholderText('Correo electrónico'), {
     target: { value: 'admin@correo.com' },
   });
-  fireEvent.change(screen.getByPlaceholderText('Password'), {
+  fireEvent.change(screen.getByPlaceholderText('Contraseña'), {
     target: { value: '12345678' },
   });
 
   // Esperar a que la validación habilite el botón antes de hacer clic
-  const boton = screen.getByRole('button', { name: /login/i });
+  const boton = screen.getByRole('button', { name: /ingresar/i });
   await waitFor(() => expect(boton).toBeEnabled());
   fireEvent.click(boton);
 

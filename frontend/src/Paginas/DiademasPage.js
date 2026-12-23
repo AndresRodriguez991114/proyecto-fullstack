@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Pencil, Trash2, Headphones } from "lucide-react";
+import { Pencil, Trash2, Headphones, CheckCircle2, AlertTriangle, Search, Plus, X } from "lucide-react";
 import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
 import api from "../api";
 import { esAdmin } from "../auth/sesion";
 import ConfirmModal from "../components/ConfirmModal";
 import { useToast } from "../components/Notificaciones";
-import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
+import { EstadoBadge, FilasCargando, FilaVacia, PieLegal, TarjetaStat } from "../components/UIComun";
 import "../Styles/EquiposPage.css";
 import "../Styles/Diademas.css";
 
@@ -151,28 +151,22 @@ const DiademasPage = () => {
       <Sidebar user={user} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
 
       <main className="admin-main diademas-page">
-        <Header title="Recepción de Diademas" menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
+        <Header
+          title="Diademas"
+          descripcion="Recepción de diademas y su estado"
+          menuOpen={menuOpen}
+          setMenuOpen={setMenuOpen}
+        />
 
         <section className="inicio-stats">
-          <div className="stat-card">
-            <h2>{cargando ? "-" : diademas.length}</h2>
-            <p>Diademas recibidas</p>
-          </div>
-          <div className="stat-card">
-            <h2>{cargando ? "-" : conteo("Buena")}</h2>
-            <p>En buen estado</p>
-          </div>
-          <div className="stat-card">
-            <h2>{cargando ? "-" : conteo("Dañada") + conteo("En reparación")}</h2>
-            <p>Dañadas o en reparación</p>
-          </div>
+          <TarjetaStat icono={Headphones} color="violeta" valor={cargando ? null : diademas.length}
+            etiqueta="Diademas recibidas" detalle="En total" />
+          <TarjetaStat icono={CheckCircle2} color="verde" valor={cargando ? null : conteo("Buena")}
+            etiqueta="En buen estado" detalle="Listas para usar" />
+          <TarjetaStat icono={AlertTriangle} color="rosa"
+            valor={cargando ? null : conteo("Dañada") + conteo("En reparación")}
+            etiqueta="Con problemas" detalle="Dañadas o en reparación" />
         </section>
-
-        <div className="btn-wrap">
-          <button className="btn-crear" onClick={abrirNueva} disabled={noActivado}>
-            + Recibir diadema
-          </button>
-        </div>
 
         {noActivado ? (
           <section className="tabla-contenedor diademas-no-activado">
@@ -185,33 +179,41 @@ const DiademasPage = () => {
           </section>
         ) : (
           <>
-            <div className="equipos-toolbar">
-              <div className="toolbar-left">
-                <div className="buscador-equipos">
-                  <input
-                    type="search"
-                    placeholder="Buscar por serial, marca, quien la entregó…"
-                    aria-label="Buscar diademas"
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                  />
-                  <select
-                    className="diademas-filtro"
-                    aria-label="Filtrar por estado"
-                    value={filtroEstado}
-                    onChange={(e) => setFiltroEstado(e.target.value)}
-                  >
-                    <option value="">Todos los estados</option>
-                    {ESTADOS.map((e) => (
-                      <option key={e} value={e}>{e}</option>
-                    ))}
-                  </select>
-                  {(busqueda || filtroEstado) && (
-                    <span className="buscador-resultados">
-                      {filtradas.length} resultado{filtradas.length === 1 ? "" : "s"}
-                    </span>
-                  )}
-                </div>
+            <div className="barra-herramientas">
+              <div className="barra-busqueda">
+                <Search size={17} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Buscar por serial, marca, quien la entregó…"
+                  aria-label="Buscar diademas"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                />
+              </div>
+              <select
+                className="diademas-filtro"
+                aria-label="Filtrar por estado"
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+              >
+                <option value="">Todos los estados</option>
+                {ESTADOS.map((e) => (
+                  <option key={e} value={e}>{e}</option>
+                ))}
+              </select>
+              {(busqueda || filtroEstado) && (
+                <span className="barra-resultados">
+                  {filtradas.length} resultado{filtradas.length === 1 ? "" : "s"}
+                </span>
+              )}
+
+              <span className="barra-espacio" />
+
+              <div className="barra-acciones">
+                <button type="button" className="btn-primario" onClick={abrirNueva}>
+                  <Plus size={17} />
+                  Recibir diadema
+                </button>
               </div>
             </div>
 
@@ -282,73 +284,114 @@ const DiademasPage = () => {
         {form && (
           <div className="equipos-overlay" onClick={guardando ? undefined : () => setForm(null)}>
             <form
-              className="equipos-modal diademas-modal"
+              className="equipos-modal equipos-modal-form diademas-modal"
               role="dialog"
               aria-modal="true"
               aria-labelledby="diadema-titulo"
               onClick={(e) => e.stopPropagation()}
               onSubmit={guardar}
             >
-              <h2 id="diadema-titulo">{editandoId ? "Editar diadema" : "Recibir diadema"}</h2>
+              <div className="equipos-modal-cabecera">
+                <h2 id="diadema-titulo">{editandoId ? "Editar diadema" : "Recibir diadema"}</h2>
+                <button
+                  type="button"
+                  className="equipos-modal-x"
+                  aria-label="Cerrar"
+                  onClick={() => setForm(null)}
+                  disabled={guardando}
+                >
+                  <X size={20} />
+                </button>
+              </div>
 
+              <div className="equipos-modal-cuerpo">
               <div className="form-row">
-                <input placeholder="Serial *" value={form.serial} onChange={cambiar("serial")} autoFocus />
-                <input
-                  type="date"
-                  aria-label="Fecha de recepción"
-                  value={form.fecha_recepcion}
-                  onChange={cambiar("fecha_recepcion")}
-                />
+                <div className="campo">
+                  <label htmlFor="di-serial">Serial</label>
+                  <input id="di-serial" placeholder="Ej. JB-1234" value={form.serial} onChange={cambiar("serial")} autoFocus />
+                </div>
+                <div className="campo">
+                  <label htmlFor="di-fecha">Fecha de recepción</label>
+                  <input
+                    id="di-fecha"
+                    type="date"
+                    value={form.fecha_recepcion}
+                    onChange={cambiar("fecha_recepcion")}
+                  />
+                </div>
               </div>
 
               <div className="form-row">
-                <input placeholder="Marca (ej. Jabra)" value={form.marca} onChange={cambiar("marca")} />
-                <input placeholder="Modelo" value={form.modelo} onChange={cambiar("modelo")} />
+                <div className="campo">
+                  <label htmlFor="di-marca">Marca <span className="opcional">(opcional)</span></label>
+                  <input id="di-marca" placeholder="Ej. Jabra" value={form.marca} onChange={cambiar("marca")} />
+                </div>
+                <div className="campo">
+                  <label htmlFor="di-modelo">Modelo <span className="opcional">(opcional)</span></label>
+                  <input id="di-modelo" placeholder="Ej. Evolve 20" value={form.modelo} onChange={cambiar("modelo")} />
+                </div>
               </div>
 
               <div className="form-row">
-                <select aria-label="Estado" value={form.estado} onChange={cambiar("estado")}>
-                  {ESTADOS.map((e) => (
-                    <option key={e} value={e}>{e}</option>
-                  ))}
-                </select>
-                <select aria-label="Departamento" value={form.departamento_id} onChange={cambiar("departamento_id")}>
-                  <option value="">Departamento</option>
-                  {departamentos.map((d) => (
-                    <option key={d.id} value={d.id}>{d.nombre}</option>
-                  ))}
-                </select>
+                <div className="campo">
+                  <label htmlFor="di-estado">Estado</label>
+                  <select id="di-estado" value={form.estado} onChange={cambiar("estado")}>
+                    {ESTADOS.map((e) => (
+                      <option key={e} value={e}>{e}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="campo">
+                  <label htmlFor="di-depto">Departamento <span className="opcional">(opcional)</span></label>
+                  <select id="di-depto" value={form.departamento_id} onChange={cambiar("departamento_id")}>
+                    <option value="">Sin departamento</option>
+                    {departamentos.map((d) => (
+                      <option key={d.id} value={d.id}>{d.nombre}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="form-row">
-                <input
-                  placeholder="¿Quién la entregó?"
-                  value={form.entregado_por}
-                  onChange={cambiar("entregado_por")}
-                />
+                <div className="campo">
+                  <label htmlFor="di-entrega">Entregada por <span className="opcional">(opcional)</span></label>
+                  <input
+                    id="di-entrega"
+                    placeholder="Nombre de quien la entregó"
+                    value={form.entregado_por}
+                    onChange={cambiar("entregado_por")}
+                  />
+                </div>
               </div>
 
               <div className="form-row full">
-                <textarea
-                  placeholder="Observaciones (estado físico, accesorios…)"
-                  value={form.observaciones}
-                  onChange={cambiar("observaciones")}
-                />
+                <div className="campo">
+                  <label htmlFor="di-obs">Observaciones <span className="opcional">(opcional)</span></label>
+                  <textarea
+                    id="di-obs"
+                    placeholder="Estado físico, accesorios…"
+                    value={form.observaciones}
+                    onChange={cambiar("observaciones")}
+                  />
+                </div>
               </div>
 
-              {errorForm && <div className="form-error-box">{errorForm}</div>}
+              {errorForm && <div className="form-error-box" role="alert">{errorForm}</div>}
+              </div>
 
-              <button type="submit" className="equipos-btn-save" disabled={guardando}>
-                {guardando ? "Guardando…" : "Guardar"}
-              </button>
-              <button
-                type="button"
-                className="equipos-btn-close"
-                onClick={() => setForm(null)}
-                disabled={guardando}
-              >
-                Cancelar
-              </button>
+              <div className="equipos-modal-pie">
+                <button
+                  type="button"
+                  className="equipos-btn-close"
+                  onClick={() => setForm(null)}
+                  disabled={guardando}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="equipos-btn-save" disabled={guardando}>
+                  {guardando ? "Guardando…" : editandoId ? "Guardar cambios" : "Recibir diadema"}
+                </button>
+              </div>
             </form>
           </div>
         )}
@@ -361,9 +404,7 @@ const DiademasPage = () => {
           onCancel={() => setAEliminar(null)}
         />
 
-        <footer className="admin-legal">
-          © 2025 Cloud + Inventory. Todos los derechos reservados.
-        </footer>
+        <PieLegal />
       </main>
     </div>
   );

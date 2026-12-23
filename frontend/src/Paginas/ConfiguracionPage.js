@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Sidebar from "../módulos/Sidebar";
+import { PieLegal } from "../components/UIComun";
 import Header from "../módulos/Header";
 import "../Styles/Configuracion.css";
 
@@ -29,6 +30,7 @@ const ConfiguracionPage = () => {
 
                 <Header
                     title="Configuración"
+                    descripcion="Apariencia, copias de seguridad y catálogos (marcas, modelos, departamentos)"
                     menuOpen={menuOpen}
                     setMenuOpen={setMenuOpen}
                 />
@@ -55,11 +57,7 @@ const ConfiguracionPage = () => {
 
                 </div>
 
-                <footer className="admin-legal">
-
-                    © 2025 Cloud + Inventory. Todos los derechos reservados.
-
-                </footer>
+                <PieLegal />
 
             </main>
 

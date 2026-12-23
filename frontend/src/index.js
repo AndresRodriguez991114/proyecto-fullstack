@@ -4,7 +4,11 @@ import './index.css';
 // Tema (claro/oscuro) y estilos globales compartidos por todas las páginas
 import './Paginas/styles.css';
 import App from './App';
+import { aplicarTemaInicial } from './tema';
 import reportWebVitals from './reportWebVitals';
+
+// Antes de pintar, para que no parpadee el tema equivocado
+aplicarTemaInicial();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

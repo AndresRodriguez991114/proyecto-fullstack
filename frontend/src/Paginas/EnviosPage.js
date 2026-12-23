@@ -5,7 +5,8 @@ import Header from "../módulos/Header";
 import api from "../api";
 import "../Styles/EnviosPage.css";
 import { useToast } from "../components/Notificaciones";
-import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
+import { Search, SlidersHorizontal, Truck, CheckSquare } from "lucide-react";
+import { EstadoBadge, FilasCargando, FilaVacia, PieLegal, TarjetaStat, textoEstado } from "../components/UIComun";
 
 const EnviosPage = () => {
   const toast = useToast();
@@ -123,6 +124,10 @@ const departamentosFiltro = obtenerOpciones(equipos, "departamento");
 const tiposFiltro = obtenerOpciones(equipos, "tipo");
 const marcasFiltro = obtenerOpciones(equipos, "marca");
 const estadosFiltro = obtenerOpciones(equipos, "estado");
+
+// Cuántos filtros del panel están puestos (la búsqueda no cuenta)
+const filtrosActivos = ["usuario_nombre", "departamento", "tipo", "marca", "estado"]
+  .filter((campo) => filtros[campo]).length;
 
 
   const limpiarFiltros = () => {
@@ -244,60 +249,59 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
       <Sidebar user={user} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
 
       <main className="admin-main">
-        <Header title="Envíos / Procesos" menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
+        <Header
+          title="Envíos"
+          descripcion="Equipos listos para enviar: individual o en grupo"
+          menuOpen={menuOpen}
+          setMenuOpen={setMenuOpen}
+        />
 
         {/* STATS */}
         <section className="inicio-stats">
-          <div className="stat-card">
-            <h2>{equiposFiltrados.length}</h2>
-            <p>Equipos en proceso</p>
-          </div>
+          <TarjetaStat icono={Truck} color="azul" valor={loading ? null : equipos.length}
+            etiqueta="Listos para envío" detalle="Esperando ser enviados" />
+          <TarjetaStat icono={CheckSquare} color="violeta" valor={seleccionados.length}
+            etiqueta="Seleccionados" detalle="Para el envío en grupo" />
         </section>
 
         {/* TOOLBAR */}
-        <div className="equipos-toolbar">
-          <div className="toolbar-left">
+        <div className="barra-herramientas">
+          <div className="barra-busqueda">
+            <Search size={17} aria-hidden="true" />
             <input
-              type="text"
-              placeholder="Buscar equipo..."
+              type="search"
+              placeholder="Buscar por serial, S/N, modelo…"
+              aria-label="Buscar equipos"
               value={filtros.search}
               onChange={(e) =>
                 setFiltros({ ...filtros, search: e.target.value })
               }
             />
-            {/* 🆕 BOTÓN MASIVO */}
-              {seleccionados.length > 0 && (
-              <button
-                className="btn-gold btn-envio-masivo"
-                onClick={() => setModalCerrar(true)}
-              >
-                Enviar ({seleccionados.length})
-              </button>
-            )}
           </div>
 
-          <div className="toolbar-right">
+          <span className="barra-espacio" />
 
-
+          <div className="barra-acciones">
+          <div className="filtro-ancla">
             <button
-              className="btn-filter"
+              type="button"
+              className={`btn-barra ${filtrosActivos > 0 ? "activo" : ""}`}
               onClick={() => setMostrarFiltro(!mostrarFiltro)}
-              title="Filtrar"
+              aria-expanded={mostrarFiltro}
             >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-              <path d="M3 4h18l-7 8v6l-4 2v-8L3 4z"/>
-            </svg>
+              <SlidersHorizontal size={16} />
+              Filtros
+              {filtrosActivos > 0 && <span className="contador">{filtrosActivos}</span>}
             </button>
 
             {mostrarFiltro && (
-              <div
-                className="filtro-overlay"
-                onClick={() => setMostrarFiltro(false)}
-              >
+              <>
                 <div
-                  className="filtro-panel"
-                  onClick={(e) => e.stopPropagation()}
-                >           
+                  className="filtro-overlay"
+                  onClick={() => setMostrarFiltro(false)}
+                />
+                <div className="filtro-panel">
+                <p className="filtro-titulo">Filtrar equipos</p>
                 <select
                   value={filtros.usuario_nombre}
                   onChange={(e) =>
@@ -355,31 +359,45 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
                 >
                   <option value="">Estado</option>
                   {estadosFiltro.map(e => (
-                    <option key={e} value={e}>{e}</option>
+                    <option key={e} value={e}>{textoEstado(e)}</option>
                   ))}
                 </select>
 
                 <div className="filtro-actions">
-                  <button onClick={() => {setMostrarFiltro(false);}}
-                    > Aplicar
-                  </button>
-                  
                   <button
+                    type="button"
                     className="ghost"
                     onClick={limpiarFiltros}
                   >
                     Limpiar
                   </button>
+                  <button type="button" onClick={() => setMostrarFiltro(false)}>
+                    Aplicar
+                  </button>
                 </div>
               </div>
-              </div>
+              </>
             )}
+          </div>
+
+            {/* BOTÓN MASIVO */}
+            <button
+              type="button"
+              className="btn-primario btn-envio-masivo"
+              disabled={seleccionados.length === 0}
+              onClick={() => setModalCerrar(true)}
+            >
+              <FiSend />
+              {seleccionados.length > 0
+                ? `Enviar seleccionados (${seleccionados.length})`
+                : "Enviar seleccionados"}
+            </button>
           </div>
         </div>
 
         {/* TABLA */}
         <section className="tabla-contenedor panel-slide">
-          <h2>Equipos Disponibles para envio</h2>
+          <h2>Equipos listos para envío</h2>
 
           {/* 📱 Solo celular: "seleccionar todos" (el encabezado de la tabla se oculta) */}
           {!loading && equiposFiltrados.length > 0 && (
@@ -568,11 +586,7 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
           </div>
         )}
 
-        <footer
-          className={`admin-legal ${seleccionados.length > 0 ? "con-barra-envio" : ""}`}
-        >
-          © 2025 Cloud + Inventory. Todos los derechos reservados.
-        </footer>
+        <PieLegal className={seleccionados.length > 0 ? "con-barra-envio" : ""} />
       </main>
     </div>
   );

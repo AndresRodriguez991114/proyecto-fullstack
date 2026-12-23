@@ -4,9 +4,10 @@ import {
   DatabaseBackup,
   RotateCcw,
   SlidersHorizontal,
-  FileText,
+  BarChart2,
   ChevronRight,
 } from "lucide-react";
+import { esAdmin } from "../auth/sesion";
 import { useToast } from "../components/Notificaciones";
 import api from "../api";
 import { crearMarca } from "../services/marcasService";
@@ -17,6 +18,7 @@ const AccesosRapidos = () => {
   const navigate = useNavigate();
   const archivoRef = useRef(null);
   const toast = useToast();
+  const admin = esAdmin(JSON.parse(localStorage.getItem("user") || "null"));
 
   const mostrarToast = (type, title, message) => {
     toast[type](message, { titulo: title });
@@ -113,7 +115,10 @@ const AccesosRapidos = () => {
         <button className="config-shortcut" type="button" onClick={descargarCopia}>
           <div className="config-shortcut-left">
             <DatabaseBackup size={20} />
-            <span>Copia de Seguridad</span>
+            <span className="config-shortcut-texto">
+              <strong>Copia de seguridad</strong>
+              <small>Descarga marcas, modelos y departamentos</small>
+            </span>
           </div>
 
           <ChevronRight size={18} />
@@ -122,29 +127,28 @@ const AccesosRapidos = () => {
         <button className="config-shortcut" type="button" onClick={() => archivoRef.current?.click()}>
           <div className="config-shortcut-left">
             <RotateCcw size={20} />
-            <span>Restaurar Sistema</span>
+            <span className="config-shortcut-texto">
+              <strong>Restaurar copia</strong>
+              <small>Importa un archivo de copia (.json)</small>
+            </span>
           </div>
 
           <ChevronRight size={18} />
         </button>
 
-        <button className="config-shortcut" type="button" onClick={() => document.getElementById("ajustes-generales")?.scrollIntoView({ behavior: "smooth" })}>
-          <div className="config-shortcut-left">
-            <SlidersHorizontal size={20} />
-            <span>Parámetros del Sistema</span>
-          </div>
+        {admin && (
+          <button className="config-shortcut" type="button" onClick={() => navigate("/reportes")}>
+            <div className="config-shortcut-left">
+              <BarChart2 size={20} />
+              <span className="config-shortcut-texto">
+                <strong>Reportes</strong>
+                <small>Descargar Excel y PDF</small>
+              </span>
+            </div>
 
-          <ChevronRight size={18} />
-        </button>
-
-        <button className="config-shortcut" type="button" onClick={() => navigate("/reportes")}>
-          <div className="config-shortcut-left">
-            <FileText size={20} />
-            <span>Registro de Actividad</span>
-          </div>
-
-          <ChevronRight size={18} />
-        </button>
+            <ChevronRight size={18} />
+          </button>
+        )}
 
       </div>
 

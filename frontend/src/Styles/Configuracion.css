@@ -440,3 +440,111 @@
         flex-shrink:0;
     }
 }
+/* =========================================================
+   Accesos rápidos con descripción
+   ========================================================= */
+.config-shortcut {
+  text-align: left;
+  font: inherit;
+}
+
+.config-shortcut-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.config-shortcut-texto strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.config-shortcut-texto small {
+  font-size: 12.5px;
+  opacity: 0.65;
+  font-weight: 400;
+}
+
+/* =========================================================
+   Apariencia (tema claro / oscuro)
+   ========================================================= */
+.config-ayuda {
+  margin: 0 0 14px;
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+.config-temas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.config-tema {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 10px 12px;
+  border-radius: 12px;
+  border: 2px solid var(--card-border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.config-tema:hover {
+  border-color: rgba(143, 85, 255, 0.5);
+}
+
+.config-tema.activo {
+  border-color: var(--morado);
+  background: rgba(143, 85, 255, 0.07);
+}
+
+.config-tema:focus-visible {
+  outline: 2px solid var(--morado);
+  outline-offset: 2px;
+}
+
+.config-tema-muestra {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 54px;
+  border-radius: 8px;
+  border: 1px solid rgba(127, 127, 127, 0.25);
+}
+
+.config-tema.light .config-tema-muestra {
+  background: linear-gradient(180deg, #ffffff, #e8ecfb);
+  color: #d97706;
+}
+
+.config-tema.dark .config-tema-muestra {
+  background: linear-gradient(180deg, #24143c, #12071d);
+  color: #c4b5fd;
+}
+
+.config-tema-texto {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.config-tema-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  color: var(--morado);
+}
+
+/* Que ningún campo se salga de su tarjeta */
+.config-card input,
+.config-card select,
+.config-card textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+}

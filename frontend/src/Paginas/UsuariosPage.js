@@ -1,103 +1,79 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useCallback } from "react";
+import { Users, ShieldCheck, User, UserPlus } from "lucide-react";
 import UsersPanel from "./UsersPanel";
 // styles.css (tema y estilos globales) se importa en index.js
-import Sidebar from "../módulos/Sidebar"
-import ThemeToggle from "../módulos/ThemeToggle";
+import Sidebar from "../módulos/Sidebar";
+import Header from "../módulos/Header";
 import { useToast } from "../components/Notificaciones";
+import { PieLegal, TarjetaStat } from "../components/UIComun";
 
-
-// Aplicar tema ANTES de renderizar
-const savedTheme = localStorage.getItem("theme") || "light";
-document.documentElement.setAttribute("data-theme", savedTheme);
+const esRolAdmin = (rol) => ["administrador", "admin"].includes(String(rol).toLowerCase());
 
 const UsuariosPage = () => {
   const raw = localStorage.getItem("user");
   const user = raw ? JSON.parse(raw) : null;
-  const [theme, setTheme] = useState(savedTheme);
   const [menuOpen, setMenuOpen] = useState(false);
   const [openUserModal, setOpenUserModal] = useState(false);
+
+  // null = cargando
+  const [conteo, setConteo] = useState({ total: null, admins: null, usuarios: null });
 
   // 🔔 Notificaciones globales (mismo sistema en toda la app)
   const toast = useToast();
   const showSuccess = (message) => toast.success(message);
   const showError = (message) => toast.error(message);
 
-  // -----------------------------
-  // 🔥 TOGGLE MODO OSCURO / CLARO
-  // -----------------------------
-
-  useEffect(() => {
-    const stored = localStorage.getItem("theme");
-    if (stored) setTheme(stored);
+  const alCargarUsuarios = useCallback((lista) => {
+    const admins = lista.filter((u) => esRolAdmin(u.rol)).length;
+    setConteo({ total: lista.length, admins, usuarios: lista.length - admins });
   }, []);
 
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("theme", theme);
-  }, [theme]);
-
-  // -----------------------------
-  // 📱 CONTROL DEL MENÚ MÓVIL
-  // -----------------------------
-
-  const toggleMenu = () => setMenuOpen(prev => !prev);
-
   return (
-    <div className={`admin-root ${theme}`}>
-
-      {/*===== SIDEBAR =====*/}
+    <div className="admin-root">
       <Sidebar user={user} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
-      
-      {/* 🔥 Overlay para cerrar menú al tocar afuera */}
-      <div
-        className={`sidebar-overlay ${menuOpen ? "show" : ""}`}
-        onClick={() => setMenuOpen(false)}
-      ></div>
 
-      {/* ===== CONTENIDO PRINCIPAL ===== */}
       <main className="admin-main">
+        <Header
+          title="Usuarios"
+          descripcion="Personas con acceso al sistema y sus permisos"
+          menuOpen={menuOpen}
+          setMenuOpen={setMenuOpen}
+        />
 
-        {/* Header */}
-        <header className="admin-header">
-          <span className="hamburger" onClick={toggleMenu}>☰</span>
-          <h1>Usuarios</h1>
-          <ThemeToggle />
-        </header>
-
-        <section className="cards-row">
-          <div className="card">
-            <h4>Usuarios</h4>
-            <p id="total-users">—</p>
-          </div>
+        <section className="inicio-stats">
+          <TarjetaStat icono={Users} color="violeta" valor={conteo.total}
+            etiqueta="Usuarios" detalle="Con acceso al sistema" />
+          <TarjetaStat icono={ShieldCheck} color="azul" valor={conteo.admins}
+            etiqueta="Administradores" detalle="Pueden gestionar todo" />
+          <TarjetaStat icono={User} color="verde" valor={conteo.usuarios}
+            etiqueta="Usuarios estándar" detalle="Acceso de operación" />
         </section>
 
-        {/* 🔥 BOTÓN + PANEL */}
-        <section id="users-panel" className="panel">
+        <div className="barra-herramientas">
+          <span className="barra-espacio" />
+          <div className="barra-acciones">
+            <button
+              type="button"
+              className="btn-primario"
+              onClick={() => setOpenUserModal(true)}
+            >
+              <UserPlus size={17} />
+              Crear usuario
+            </button>
+          </div>
+        </div>
 
-          {/* BOTÓN PARA ABRIR MODAL */}
-          <button
-            className="btn-agregar-usuario"
-            style={{ marginBottom: "20px" }}
-            onClick={() => setOpenUserModal(true)}
-          >
-            + Crear Usuario
-          </button>
-          
+        <section id="users-panel" className="panel">
           <UsersPanel
             showSuccess={showSuccess}
             showError={showError}
-            onTotalChange={(n) => {
-              const el = document.getElementById("total-users");
-              if (el) el.innerText = String(n);
-            }}
+            onUsuarios={alCargarUsuarios}
             openUserModal={openUserModal}
             setOpenUserModal={setOpenUserModal}
           />
         </section>
 
-        <footer className="admin-legal">
-          © 2025 Cloud + Inventory. Todos los derechos reservados.
-        </footer>
+        <PieLegal />
       </main>
     </div>
   );

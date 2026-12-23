@@ -1,28 +1,26 @@
 import React, { useState, useEffect } from "react";
+import { Sun, Moon } from "lucide-react";
+import { leerTema, aplicarTema, escucharTema } from "../tema";
 
 const ThemeToggle = () => {
-  const savedTheme = localStorage.getItem("theme") || "light";
-  const [theme, setTheme] = useState(savedTheme);
+  const [tema, setTema] = useState(leerTema);
 
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("theme", theme);
-  }, [theme]);
+  // Si otro componente (por ejemplo Configuración) cambia el tema, se refleja aquí
+  useEffect(() => escucharTema(setTema), []);
 
-  const toggleTheme = () => {
-    setTheme(prev => (prev === "light" ? "dark" : "light"));
-  };
+  const oscuro = tema === "dark";
+  const etiqueta = oscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
 
   return (
-    <div className="theme-toggle-wrapper">
-      <div className="theme-tooltip">
-        {theme === "light" ? "Modo claro" : "Modo oscuro"}
-      </div>
-
-      <div className="theme-toggle" onClick={toggleTheme}>
-        <span className="icon">{theme === "dark" ? "🌙" : "☀️"}</span>
-      </div>
-    </div>
+    <button
+      type="button"
+      className="theme-toggle"
+      onClick={() => aplicarTema(oscuro ? "light" : "dark")}
+      title={etiqueta}
+      aria-label={etiqueta}
+    >
+      {oscuro ? <Moon size={18} /> : <Sun size={18} />}
+    </button>
   );
 };
 

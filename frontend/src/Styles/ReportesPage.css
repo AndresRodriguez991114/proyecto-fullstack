@@ -1,109 +1,123 @@
 /* ===============================
-   📊 REPORTES 
+   📊 REPORTES
 ================================ */
 
-.reportes-section {
-  padding: 24px;
-  max-width: 900px;
+.reportes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
   color: var(--text);
 }
 
-/* Título principal */
-.reportes-section h2 {
-  font-size: 1.7rem;
-  font-weight: 700;
-  margin-bottom: 24px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Card */
+/* Card (usa --acento de las clases .stat-*) */
 .reporte-card {
+  display: flex;
+  flex-direction: column;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 16px;
-  padding: 18px 22px;
-  margin-bottom: 22px;
-  backdrop-filter: blur(6px);
+  padding: 20px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Título del reporte */
+.reporte-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+}
+
+.reporte-icono {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  color: var(--acento);
+  background: color-mix(in srgb, var(--acento) 13%, transparent);
+}
+
 .reporte-card h3 {
-  font-size: 1.15rem;
-  margin-bottom: 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  margin: 0 0 6px;
+  font-size: 17px;
   color: var(--text);
-  opacity: 0.9;
 }
 
-/* Descripción del reporte */
 .reporte-descripcion {
-  font-size: 0.9rem;
+  flex: 1;
+  margin: 0 0 16px;
+  font-size: 14px;
   color: var(--text);
   opacity: 0.7;
-  margin-bottom: 14px;
 }
 
 /* Acciones */
 .reporte-actions {
   display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 10px;
 }
 
 /* Botón base */
 .btn-reporte {
-  padding: 10px 22px;
-  border-radius: 12px;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 14px;
   cursor: pointer;
   background: transparent;
   border: 1px solid var(--card-border);
   color: var(--text);
-  transition: all 0.25s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
-/* Estado deshabilitado */
 .btn-reporte:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-/* Excel */
-.btn-excel {
-  border-color: #22c55e;
-  color: #22c55e;
+.btn-reporte:focus-visible {
+  outline: 2px solid var(--morado);
+  outline-offset: 2px;
 }
 
-.btn-excel:hover:not(:disabled) {
-  background: #22c55e;
-  color: #fff;
-  transform: translateY(-2px);
+/* Excel (verde oscuro en tema claro para que se lea bien) */
+.btn-excel {
+  --c: #15803d;
+  border-color: color-mix(in srgb, var(--c) 45%, transparent);
+  color: var(--c);
 }
 
 /* PDF */
 .btn-pdf {
-  border-color: #ef4444;
-  color: #ef4444;
+  --c: #b91c1c;
+  border-color: color-mix(in srgb, var(--c) 45%, transparent);
+  color: var(--c);
 }
 
+[data-theme="dark"] .btn-excel { --c: #4ade80; }
+[data-theme="dark"] .btn-pdf { --c: #f87171; }
+
+.btn-excel:hover:not(:disabled),
 .btn-pdf:hover:not(:disabled) {
-  background: #ef4444;
+  background: var(--c);
   color: #fff;
-  transform: translateY(-2px);
 }
 
-/* Responsive */
-@media (max-width: 600px) {
-  .reporte-actions {
-    flex-direction: column;
-  }
+[data-theme="dark"] .btn-excel:hover:not(:disabled),
+[data-theme="dark"] .btn-pdf:hover:not(:disabled) {
+  color: #111;
+}
 
-  .btn-reporte {
-    width: 100%;
-  }
+.girando {
+  animation: girar 0.9s linear infinite;
+}
+
+@keyframes girar {
+  to { transform: rotate(360deg); }
 }

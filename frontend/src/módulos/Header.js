@@ -1,19 +1,27 @@
 // src/módulos/Header.js
 import React from "react";
+import { Menu } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 
-const Header = ({ title, menuOpen, setMenuOpen }) => {
+const Header = ({ title, descripcion, menuOpen, setMenuOpen }) => {
   return (
     <>
       <header className="admin-header">
         {/* Botón hamburguesa (solo visible en móvil) */}
-        <span className="hamburger" onClick={() => setMenuOpen(true)}>
-          ☰
-        </span>
+        <button
+          type="button"
+          className="hamburger"
+          onClick={() => setMenuOpen(true)}
+          aria-label="Abrir menú"
+        >
+          <Menu size={22} />
+        </button>
 
-        <h1>{title}</h1>
+        <div className="admin-header-titulo">
+          <h1>{title}</h1>
+          {descripcion && <p className="admin-header-desc">{descripcion}</p>}
+        </div>
 
-        {/* Switch Dark/Light */}
         <ThemeToggle />
       </header>
 

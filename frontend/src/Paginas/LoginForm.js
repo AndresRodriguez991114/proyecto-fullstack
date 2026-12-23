@@ -141,13 +141,14 @@ const LoginForm = () => {
           <div className="form-group">
             <input
               type="text"
-              placeholder="Email ID"
+              placeholder="Correo electrónico"
+              aria-label="Correo electrónico"
               className={errors.email ? "input error" : "input"}
               {...register("email", {
-                required: "El email es obligatorio",
+                required: "El correo es obligatorio",
                 pattern: {
                   value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                  message: "Formato de email inválido",
+                  message: "Formato de correo inválido",
                 },
               })}
             />
@@ -160,7 +161,8 @@ const LoginForm = () => {
             <div className="password-wrapper">
               <input
                 type={showPassword ? "text" : "password"}
-                placeholder="Password"
+                placeholder="Contraseña"
+                aria-label="Contraseña"
                 className={errors.password ? "input error" : "input"}
                 {...register("password", {
                   required: "La contraseña es obligatoria",
@@ -203,7 +205,7 @@ const LoginForm = () => {
                 Iniciando sesión...
               </span>
             ) : (
-              "Login"
+              "Ingresar"
             )}
           </button>
 
@@ -213,7 +215,7 @@ const LoginForm = () => {
           {errorMessage && <p className="server-error" role="alert">{errorMessage}</p>}
         </form>
 
-        <p className="legal-text">© 2025 Cloud + Inventory. Todos los derechos reservados.</p>
+        <p className="legal-text">© {new Date().getFullYear()} Cloud + Inventory. Todos los derechos reservados.</p>
       </div>
     </div>
   );
