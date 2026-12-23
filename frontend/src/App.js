@@ -1,7 +1,7 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import LoginForm from "./Paginas/LoginForm";
 import UsuariosPage from "./Paginas/UsuariosPage";
-import ProtectedRoute from "./Paginas/ProtectedRoute";
+import ProtectedRoute, { RutaPublica } from "./Paginas/ProtectedRoute";
 import EquiposPage from "./Paginas/EquiposPage";
 import ReportesPage from "./Paginas/ReportesPage";
 import DiademasPage from "./Paginas/DiademasPage";
@@ -12,46 +12,38 @@ import InicioPage from "./Paginas/InicioPage";
 import Dashboard from "./Paginas/Dashboard";
 import { NotificacionesProvider } from "./components/Notificaciones";
 
+// Requiere sesión iniciada (cualquier rol)
+const conSesion = (pagina) => <ProtectedRoute>{pagina}</ProtectedRoute>;
+
+// Requiere sesión iniciada y rol administrador
+const soloAdmin = (pagina) => <ProtectedRoute soloAdmin>{pagina}</ProtectedRoute>;
+
 function App() {
   return (
     <NotificacionesProvider>
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<LoginForm />} />
+        {/* 🔓 Pública: si ya hay sesión, lleva al inicio */}
+        <Route path="/" element={<RutaPublica><LoginForm /></RutaPublica>} />
 
-        <Route path="/adminDashboard" element={<div>Usuario normal: dashboard</div>} />
+        {/* 🔐 Cualquier usuario con sesión */}
+        <Route path="/dashboard" element={conSesion(<Dashboard />)} />
+        <Route path="/equipos" element={conSesion(<EquiposPage />)} />
+        <Route path="/diademas" element={conSesion(<DiademasPage />)} />
+        <Route path="/reparacion" element={conSesion(<ReparacionPage />)} />
+        <Route path="/envios" element={conSesion(<EnviosPage />)} />
+        <Route path="/configuracion" element={conSesion(<ConfiguracionPage />)} />
 
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/equipos" element={<EquiposPage />} />
-        <Route path="/diademas" element={<DiademasPage />} />
-        <Route path="/reparacion" element={<ReparacionPage />} />
-        <Route path="/envios" element={<EnviosPage />} />
-        <Route path="/configuracion" element={<ConfiguracionPage />} />
+        {/* 🛡️ Solo administradores */}
+        <Route path="/inicio" element={soloAdmin(<InicioPage />)} />
+        <Route path="/usuarios" element={soloAdmin(<UsuariosPage />)} />
+        <Route path="/reportes" element={soloAdmin(<ReportesPage />)} />
 
-        <Route
-          path="/inicio"
-          element={
-            <ProtectedRoute>
-              <InicioPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/usuarios"
-          element={
-            <ProtectedRoute>
-              <UsuariosPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/reportes"
-          element={
-            <ProtectedRoute>
-              <ReportesPage />
-            </ProtectedRoute>
-          }
-        />
+        {/* Ruta antigua de prueba: se redirige al dashboard */}
+        <Route path="/adminDashboard" element={<Navigate to="/dashboard" replace />} />
+
+        {/* Cualquier otra dirección: al inicio (o al login si no hay sesión) */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
     </NotificacionesProvider>

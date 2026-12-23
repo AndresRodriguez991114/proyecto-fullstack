@@ -42,9 +42,13 @@ test('muestra estado de carga mientras se procesa el login', async () => {
     target: { value: '12345678' },
   });
 
-  fireEvent.click(screen.getByRole('button', { name: /login/i }));
+  // Esperar a que la validación habilite el botón antes de hacer clic
+  const boton = screen.getByRole('button', { name: /login/i });
+  await waitFor(() => expect(boton).toBeEnabled());
+  fireEvent.click(boton);
 
-  expect(screen.getByRole('button', { name: /iniciando/i })).toBeDisabled();
+  // react-hook-form valida de forma asíncrona: hay que esperar el cambio
+  expect(await screen.findByRole('button', { name: /iniciando/i })).toBeDisabled();
 
   await waitFor(() => {
     expect(api.post).toHaveBeenCalledWith('/usuarios/login', {

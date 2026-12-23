@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import api from "../api";
+import { esAdmin, rutaInicio, RUTAS_ADMIN } from "../auth/sesion";
 import "../Styles/LoginForm.css";
 import { FaEye, FaEyeSlash, FaEnvelope } from "react-icons/fa";
 import Logo from "../images/Logo.webp";
 
 const LoginForm = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     register,
     handleSubmit,
@@ -83,10 +85,16 @@ const LoginForm = () => {
         localStorage.setItem("user", JSON.stringify(response.data.user));
       }
 
-      const userRole = response.data?.user?.rol;
-      const isAdmin = userRole === "administrador" || userRole === "admin";
+      // Volver a la página que intentaba abrir (si tiene permiso);
+      // si no, a su inicio según el rol.
+      const usuario = response.data?.user;
+      const destino = location.state?.from;
+      const puedeIr =
+        destino &&
+        destino !== "/" &&
+        (esAdmin(usuario) || !RUTAS_ADMIN.includes(destino));
 
-      navigate(isAdmin ? "/inicio" : "/dashboard");
+      navigate(puedeIr ? destino : rutaInicio(usuario), { replace: true });
 
       reset();
     } catch (error) {
