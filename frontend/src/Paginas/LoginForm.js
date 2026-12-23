@@ -103,8 +103,14 @@ const LoginForm = () => {
       // Mostrar mensaje amigable; si el backend envía 401 lo mostramos
       if (error.response?.status === 401) {
         setErrorMessage(error.response.data?.message || "Upss!! Credenciales incorrectas");
+      } else if (error.response) {
+        // El servidor respondió, pero con un error interno (p. ej. 500)
+        setErrorMessage(
+          error.response.data?.error || "El servidor tuvo un problema. Intenta de nuevo en unos minutos."
+        );
       } else {
-        setErrorMessage("Error de conexión con el servidor");
+        // Sin respuesta: servidor apagado, sin internet o tiempo agotado
+        setErrorMessage("No se pudo conectar con el servidor. Revisa tu conexión.");
       }
     } finally {
       setIsSubmitting(false);

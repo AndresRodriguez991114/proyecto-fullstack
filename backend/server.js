@@ -11,6 +11,27 @@ import reportesRoutes from "./routes/reportes.routes.js";
 
 dotenv.config();
 
+// --- VARIABLES DE ENTORNO OBLIGATORIAS ---
+// Si falta alguna, el servidor NO arranca y lo dice en los logs.
+// (En Render, un despliegue que no arranca no reemplaza al que ya funciona.)
+const VARIABLES_OBLIGATORIAS = ["DB_HOST", "DB_USER", "DB_PASS", "DB_NAME", "JWT_SECRET"];
+const faltantes = VARIABLES_OBLIGATORIAS.filter((v) => !process.env[v]?.trim());
+
+if (faltantes.length > 0) {
+  console.error(
+    `❌ Faltan variables de entorno obligatorias: ${faltantes.join(", ")}\n` +
+    "   Configúralas en el panel del hosting (Render → Environment) " +
+    "o en backend/.env en local (ver backend/.env.example)."
+  );
+  process.exit(1);
+}
+
+// Duración del token: si no está configurada, 8 horas
+const JWT_EXPIRES = process.env.JWT_EXPIRES?.trim() || "8h";
+if (!process.env.JWT_EXPIRES?.trim()) {
+  console.warn('⚠️  JWT_EXPIRES no está configurada: se usa "8h" por defecto.');
+}
+
 // --- FORZAR IPv4 ---
 dns.setDefaultResultOrder("ipv4first");
 
@@ -149,7 +170,7 @@ app.post("/api/usuarios/login", async (req, res) => {
         rol: user.rol
       },
       process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES }
+      { expiresIn: JWT_EXPIRES }
     );
 
     res.json({
@@ -164,7 +185,9 @@ app.post("/api/usuarios/login", async (req, res) => {
     });
 
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    // Queda en los logs del hosting; al cliente no se le exponen detalles internos
+    console.error("❌ Error en login:", err);
+    res.status(500).json({ error: "No se pudo iniciar sesión. Intenta de nuevo en unos minutos." });
   }
 });
 
