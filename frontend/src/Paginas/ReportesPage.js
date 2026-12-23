@@ -3,9 +3,11 @@ import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
 import "../Styles/ReportesPage.css";
 import api from "../api";
+import { useToast } from "../components/Notificaciones";
 
 
 const ReportesPage = () => {
+  const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const [descargando, setDescargando] = useState(false);
   const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -40,10 +42,10 @@ const ReportesPage = () => {
       link.remove();
 
       window.URL.revokeObjectURL(objectUrl);
-      alert("Reporte descargado correctamente");
+      toast.success(`Se descargó ${nombreArchivo}.`, { titulo: "Reporte listo" });
     } catch (error) {
       console.error("Error al generar el reporte:", error);
-      alert("Error al generar el reporte");
+      toast.error("No se pudo generar el reporte. Intenta de nuevo.");
     } finally {
       setDescargando(false);
     }

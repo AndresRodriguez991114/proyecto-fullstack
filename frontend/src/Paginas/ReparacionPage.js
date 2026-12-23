@@ -5,6 +5,8 @@ import api from "../api";
 import "../Styles/ReparacionPage.css";
 import { createPortal } from "react-dom";
 import HistorialModal from "../components/HistorialModal";
+import { useToast } from "../components/Notificaciones";
+import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
 
 
 
@@ -52,11 +54,8 @@ const ReparacionPage = () => {
     estadoFinalId: "",
   });
 
-  const [toast, setToast] = useState({
-    show: false,
-    type: "success", // success | error
-    message: ""
-  });
+  const toast = useToast();
+  const [cargandoLista, setCargandoLista] = useState(true);
 
 
   const buscarEquipo = async (e) => {
@@ -108,10 +107,8 @@ const finalizarReparacion = async () => {
   if (!equipoCerrar) return;
 
   if (!cierre.acciones.trim()) {
-    setToast({
-      show: true,
-      type: "error",
-      message: "Debes ingresar las acciones realizadas",
+    toast.warning("Debes ingresar las acciones realizadas.", {
+      titulo: "Falta información",
     });
     return;
   }
@@ -128,11 +125,10 @@ const finalizarReparacion = async () => {
       fecha: cierre.fecha,
     });
 
-    setToast({
-      show: true,
-      type: "success",
-      message: "Reparación finalizada correctamente",
-    });
+    toast.success(
+      `El equipo ${equipoCerrar.serial || equipoCerrar.id} quedó listo para envío.`,
+      { titulo: "Proceso finalizado" }
+    );
 
     cerrarModal();
     cargarEquiposEnProceso();
@@ -141,12 +137,12 @@ const finalizarReparacion = async () => {
     if (error.response?.status === 409) {
       cerrarModal();
       cargarEquiposEnProceso();
+      toast.warning(error.response.data?.error || "El equipo ya fue finalizado");
+    } else {
+      toast.error(
+        error.response?.data?.error || "No se pudo finalizar la reparación. Intenta de nuevo."
+      );
     }
-    setToast({
-      show: true,
-      type: "error",
-      message: error.response?.data?.error || "Error al finalizar la reparación",
-    });
   } finally {
     terminarProceso();
   }
@@ -158,6 +154,8 @@ const finalizarReparacion = async () => {
       setEquiposEnProceso(res.data);
     } catch (err) {
       console.error("Error cargando equipos en reparación/mantenimiento", err);
+    } finally {
+      setCargandoLista(false);
     }
   };
 
@@ -194,19 +192,15 @@ const finalizarReparacion = async () => {
   const guardarReparacion = async (e) => {
     e.preventDefault();
     if (!equipo) {
-      setToast({
-        show: true,
-        type: "error",
-        message: "Primero debes seleccionar un equipo"
+      toast.warning("Primero debes buscar y seleccionar un equipo.", {
+        titulo: "Falta información",
       });
       return;
     }
 
     if (!form.estadoFinalId) {
-      setToast({
-        show: true,
-        type: "error",
-        message: "Selecciona el estado final del equipo"
+      toast.warning("Selecciona el estado final del equipo.", {
+        titulo: "Falta información",
       });
       return;
     }
@@ -223,19 +217,10 @@ const finalizarReparacion = async () => {
 
     });
 
-    setToast({ show: false, type: "", message: "" });
-    setTimeout(() => {
-      setToast({
-        show: true,
-        type: "success",
-        message: "Reparación registrada correctamente"
-      });
-    }, 150);
-
-    // ocultar solo después de 3 segundos
-    setTimeout(() => {
-      setToast({ show: false, type: "success", message: "" });
-    }, 3000);
+    toast.success(
+      `El equipo ${equipo.serial || equipo.id} entró a ${form.tipo.toLowerCase()}.`,
+      { titulo: "Registro guardado" }
+    );
 
       // CERRAR FORMULARIO
       setEquipo(null);
@@ -257,11 +242,9 @@ const finalizarReparacion = async () => {
         estadoFinalId: ""
       });
     } catch (err) {
-      setToast({
-        show: true,
-        type: "error",
-        message: err.response?.data?.error || "Error al guardar la reparación"
-      });
+      toast.error(
+        err.response?.data?.error || "No se pudo guardar la reparación. Intenta de nuevo."
+      );
     } finally {
       terminarProceso();
     }
@@ -325,25 +308,6 @@ const finalizarReparacion = async () => {
             )
           }
 
-        {toast.show && (
-          <div className={`toast-card ${toast.type}`}>
-            <div className="toast-content">
-              <strong>
-                {toast.type === "success" && "Success"}
-                {toast.type === "error" && "Error"}
-              </strong>
-              <p>{toast.message}</p>
-            </div>
-
-            <button
-              className="toast-close"
-              onClick={() => setToast({ show: false, type: "", message: "" })}
-            >
-              ×
-            </button>
-          </div>
-        )}
-
         {/* BUSCAR EQUIPO */}
         <form className="card search-card" onSubmit={buscarEquipo}>
           <h3>Buscar equipo</h3>
@@ -363,7 +327,7 @@ const finalizarReparacion = async () => {
           {mensaje && <div className="alert error">{mensaje}</div>}
         </form>
 
-        {mostrarLista && equiposEnProceso.length > 0 && (
+        {mostrarLista && (
           <section className="tabla-contenedor panel-slide">
             <h3>Equipos en Reparación / Mantenimiento</h3>
 
@@ -381,7 +345,17 @@ const finalizarReparacion = async () => {
                 </tr>
               </thead>
               <tbody>
-                {equiposEnProceso.map((eq) => (
+                {cargandoLista && <FilasCargando columnas={8} filas={4} />}
+
+                {!cargandoLista && equiposEnProceso.length === 0 && (
+                  <FilaVacia
+                    columnas={8}
+                    titulo="No hay equipos en reparación ni mantenimiento"
+                    mensaje="Busca un equipo arriba para registrar una reparación o un mantenimiento."
+                  />
+                )}
+
+                {!cargandoLista && equiposEnProceso.map((eq) => (
                   <tr key={eq.id}>
                     <td>{eq.id}</td>
                     <td>{eq.serial}</td>
@@ -389,7 +363,7 @@ const finalizarReparacion = async () => {
                     <td>{eq.tipo}</td>
                     <td>{eq.marca}</td>
                     <td>{eq.modelo}</td>
-                    <td>{eq.estado}</td>
+                    <td><EstadoBadge estado={eq.estado} /></td>
                     <td className="acciones-col">
                       <button
                         type="button"
@@ -439,7 +413,7 @@ const finalizarReparacion = async () => {
               <span><b>S/N:</b> {equipo.sn}</span>
               <span><b>Marca:</b> {equipo.marca}</span>
               <span><b>Modelo:</b> {equipo.modelo}</span>
-              <span><b>Estado:</b> {equipo.estado}</span>
+              <span><b>Estado:</b> <EstadoBadge estado={equipo.estado} /></span>
             </div>
           </div>
         )}

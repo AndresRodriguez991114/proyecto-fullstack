@@ -5,9 +5,12 @@ import api from "../api";
 import "../Styles/EquiposPage.css";
 import { Pencil, Trash2 } from "lucide-react";
 import HistorialModal from "../components/HistorialModal";
+import { useToast } from "../components/Notificaciones";
+import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
 
 
 const EquiposPage = () => {
+  const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mostrarFiltro, setMostrarFiltro] = useState(false);
   const raw = localStorage.getItem("user");
@@ -209,10 +212,14 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
         a.remove();
 
         window.URL.revokeObjectURL(url);
+        toast.success(
+          `Se descargó el reporte en ${formato === "excel" ? "Excel" : "PDF"}.`,
+          { titulo: "Exportación lista" }
+        );
 
       } catch (err) {
         console.error(err);
-        alert("❌ Error exportando equipos");
+        toast.error("No se pudo exportar el listado de equipos. Intenta de nuevo.");
       }
     };
     
@@ -249,14 +256,21 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
     if (!validarFormulario()) return;
 
     try {
+      const editando = modoEdicion && equipoEditando;
+
       // ✏️ EDITAR
-      if (modoEdicion && equipoEditando) {
+      if (editando) {
         await api.put(`/equipos/${equipoEditando.id}`, nuevoEquipo);
-      } 
+      }
       // ➕ CREAR
       else {
         await api.post("/equipos", nuevoEquipo);
       }
+
+      toast.success(
+        editando ? "Los cambios se guardaron." : "El equipo se registró correctamente.",
+        { titulo: editando ? "Equipo actualizado" : "Equipo creado" }
+      );
 
       // ✅ Cerrar modal y limpiar estados
       setShowModal(false);
@@ -338,11 +352,13 @@ const eliminarEquipo = async () => {
     setEquipoToDelete(null);
 
     fetchEquipos(); // refresca la tabla
+    toast.success("El equipo se eliminó.", { titulo: "Equipo eliminado" });
   } catch (err) {
     console.error("Error eliminando equipo:", err);
-    alert(
+    toast.error(
       err.response?.data?.error ||
-      "Error Historial activo"
+        "No se pudo eliminar el equipo. Puede que tenga historial registrado.",
+      { titulo: "No se pudo eliminar" }
     );
   }
 };
@@ -510,14 +526,13 @@ const validarFormulario = () => {
         <section className="tabla-contenedor panel-slide">
           <h2>Equipos Registrados</h2>
 
-          {loading ? (
-            <p className="cargando">Cargando equipos...</p>
-          ) : (
             <>
               {/* HEADER DE LA TABLA (CONTROLES Y MÉTRICAS) */}
               <div className="tabla-header">
                 <div className="tabla-info">
-                  Mostrando {equiposPaginados.length} de {equiposFiltrados.length} equipos
+                  {loading
+                    ? "Cargando equipos..."
+                    : `Mostrando ${equiposPaginados.length} de ${equiposFiltrados.length} equipos`}
                 </div>
 
                 <div className="tabla-select">
@@ -558,7 +573,9 @@ const validarFormulario = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {equiposPaginados.map((e) => (
+                  {loading && <FilasCargando columnas={8} />}
+
+                  {!loading && equiposPaginados.map((e) => (
                     <tr key={e.id}>
                       <td>{e.id}</td>
                       <td>{e.serial}</td>
@@ -566,7 +583,7 @@ const validarFormulario = () => {
                       <td>{e.tipo}</td>
                       <td>{e.marca}</td>
                       <td>{e.modelo}</td>
-                      <td>{e.estado}</td>
+                      <td><EstadoBadge estado={e.estado} /></td>
                       <td>
                         {/* 👁️ VER DETALLE */}
                         <button
@@ -605,6 +622,22 @@ const validarFormulario = () => {
                       </td>
                     </tr>
                   ))}
+
+                  {!loading && equiposFiltrados.length === 0 && (
+                    equipos.length === 0 ? (
+                      <FilaVacia
+                        columnas={8}
+                        titulo="Aún no hay equipos registrados"
+                        mensaje="Registra el primer equipo con el botón de agregar."
+                      />
+                    ) : (
+                      <FilaVacia
+                        columnas={8}
+                        filtrado
+                        accion={{ label: "Limpiar filtros", onClick: limpiarFiltros }}
+                      />
+                    )
+                  )}
                 </tbody>
               </table>
 {/* SISTEMA DE PAGINACIÓN */}
@@ -630,7 +663,6 @@ const validarFormulario = () => {
                 </div>
               )}
             </>
-          )}
         </section>
         
         {/* ========================= */}
@@ -801,7 +833,7 @@ const validarFormulario = () => {
                 <p><strong>Serial:</strong> {equipoDetalle.serial}</p>
                 <p><strong>S/N:</strong> {equipoDetalle.sn}</p>
 
-                <p><strong>Estado:</strong> {equipoDetalle.estado}</p>
+                <p><strong>Estado:</strong> <EstadoBadge estado={equipoDetalle.estado} /></p>
                 <p><strong>Fecha Ingreso: </strong> 
                   {new Date(equipoDetalle.fecha_ingreso).toLocaleDateString()}
                 </p>

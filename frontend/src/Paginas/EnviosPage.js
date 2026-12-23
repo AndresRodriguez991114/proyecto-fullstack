@@ -4,8 +4,11 @@ import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
 import api from "../api";
 import "../Styles/EnviosPage.css";
+import { useToast } from "../components/Notificaciones";
+import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
 
 const EnviosPage = () => {
+  const toast = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const raw = localStorage.getItem("user");
   const user = raw ? JSON.parse(raw) : null;
@@ -170,6 +173,10 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
       setFormCerrar({ comentario: "" });
 
       cargarEquipos();
+      toast.success(
+        `El equipo ${equipoSeleccionado.serial || equipoSeleccionado.id} pasó a Activo.`,
+        { titulo: "Equipo enviado" }
+      );
     } catch (err) {
       console.error("Error cerrando proceso:", err);
       if (err.response?.status === 409) {
@@ -177,8 +184,10 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
         setModalCerrar(false);
         setEquipoSeleccionado(null);
         cargarEquipos();
+        toast.warning(err.response.data?.error || "El equipo ya fue enviado");
+      } else {
+        toast.error(err.response?.data?.error || "No se pudo enviar el equipo. Intenta de nuevo.");
       }
-      alert(err.response?.data?.error || "Error al cerrar el proceso");
     } finally {
       desbloquear();
     }
@@ -208,15 +217,23 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
       cargarEquipos();
 
       if (omitidos.length > 0) {
-        alert(
+        toast.warning(
           `Se enviaron ${enviados.length} de ${ids.length} equipos.\n` +
-          `No se enviaron (ya no estaban listos para envío): ${omitidos.join(", ")}`
+          `No se enviaron (ya no estaban listos para envío): ${omitidos.join(", ")}`,
+          { titulo: "Envío parcial", duracion: 9000 }
+        );
+      } else {
+        toast.success(
+          `${enviados.length} ${enviados.length === 1 ? "equipo pasó" : "equipos pasaron"} a Activo.`,
+          { titulo: "Envío realizado" }
         );
       }
     } catch (err) {
       // Si falla, la transacción se revierte: no se envió ninguno
       console.error("Error en envío masivo:", err);
-      alert("Error en el envío masivo. No se envió ningún equipo, intenta de nuevo.");
+      toast.error("No se envió ningún equipo. Intenta de nuevo.", {
+        titulo: "Error en el envío masivo",
+      });
     } finally {
       desbloquear();
     }
@@ -364,9 +381,6 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
         <section className="tabla-contenedor panel-slide">
           <h2>Equipos Disponibles para envio</h2>
 
-          {loading ? (
-            <p>Cargando...</p>
-          ) : (
             <table className="tabla-admin">
               <thead>
                 <tr>
@@ -392,7 +406,9 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
               </thead>
 
               <tbody>
-                {equiposFiltrados.map(e => (
+                {loading && <FilasCargando columnas={9} />}
+
+                {!loading && equiposFiltrados.map(e => (
                   <tr key={e.id}>
                     <td>
                       <input
@@ -407,7 +423,7 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
                     <td>{e.tipo}</td>
                     <td>{e.marca}</td>
                     <td>{e.modelo}</td>
-                    <td>{e.estado}</td>
+                    <td><EstadoBadge estado={e.estado} /></td>
 
                     <td>
                       <button
@@ -423,9 +439,24 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
                     </td>
                   </tr>
                 ))}
+
+                {!loading && equiposFiltrados.length === 0 && (
+                  equipos.length === 0 ? (
+                    <FilaVacia
+                      columnas={9}
+                      titulo="No hay equipos listos para envío"
+                      mensaje="Cuando finalices una reparación o un mantenimiento, el equipo aparecerá aquí."
+                    />
+                  ) : (
+                    <FilaVacia
+                      columnas={9}
+                      filtrado
+                      accion={{ label: "Limpiar filtros", onClick: limpiarFiltros }}
+                    />
+                  )
+                )}
               </tbody>
             </table>
-          )}
         </section>
 
         {/* MODAL */}

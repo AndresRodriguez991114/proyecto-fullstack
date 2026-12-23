@@ -10,9 +10,11 @@ import EnviosPage from "./Paginas/EnviosPage";
 import ConfiguracionPage from "./Paginas/ConfiguracionPage";
 import InicioPage from "./Paginas/InicioPage";
 import Dashboard from "./Paginas/Dashboard";
+import { NotificacionesProvider } from "./components/Notificaciones";
 
 function App() {
   return (
+    <NotificacionesProvider>
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LoginForm />} />
@@ -52,6 +54,7 @@ function App() {
         />
       </Routes>
     </BrowserRouter>
+    </NotificacionesProvider>
   );
 }
 

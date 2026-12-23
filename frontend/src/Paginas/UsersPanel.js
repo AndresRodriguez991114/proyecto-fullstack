@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from "react";
 import api from "../api";
 import { useForm } from "react-hook-form";
+import { FilasCargando, FilaVacia } from "../components/UIComun";
 
 const UsersPanel = ({ onTotalChange, openUserModal, setOpenUserModal, showSuccess, showError }) => {
   const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [serverMsg, setServerMsg] = useState("");
   const [editingUser, setEditingUser] = useState(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -113,9 +114,6 @@ const handleDelete = async () => {
 
       <div className="users-grid">
         <div className="users-list">
-          {loading ? (
-            <p>Cargando...</p>
-          ) : (
             <table className="users-table">
               <thead>
                 <tr>
@@ -128,7 +126,18 @@ const handleDelete = async () => {
               </thead>
 
               <tbody>
-                {users.map((u) => (
+                {loading && <FilasCargando columnas={5} filas={4} />}
+
+                {!loading && users.length === 0 && (
+                  <FilaVacia
+                    columnas={5}
+                    titulo={serverMsg ? "No se pudo cargar la lista" : "No hay usuarios registrados"}
+                    mensaje={serverMsg || "Crea el primer usuario con el botón de agregar."}
+                    accion={serverMsg ? { label: "Reintentar", onClick: fetchUsers } : undefined}
+                  />
+                )}
+
+                {!loading && users.map((u) => (
                   <tr key={u.id}>
                     <td>{u.id}</td>
                     <td>{u.nombre}</td>
@@ -186,7 +195,6 @@ const handleDelete = async () => {
               </tbody>
 
             </table>
-          )}
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import UsersPanel from "./UsersPanel";
 import "./styles.css";
 import Sidebar from "../módulos/Sidebar"
 import ThemeToggle from "../módulos/ThemeToggle";
+import { useToast } from "../components/Notificaciones";
 
 
 // Aplicar tema ANTES de renderizar
@@ -16,48 +17,10 @@ const UsuariosPage = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [openUserModal, setOpenUserModal] = useState(false);
 
-  // 🔥 TOAST STATE
-  const [toast, setToast] = useState({
-    show: false,
-    type: "",
-    message: ""
-  });
-
-  // -----------------------------
-  // 🔥 FUNCIONES TOAST
-  // -----------------------------
-
-  const showSuccess = (message) => {
-    setToast({ show: false, type: "", message: "" });
-
-    setTimeout(() => {
-      setToast({
-        show: true,
-        type: "success",
-        message
-      });
-    }, 150);
-
-    setTimeout(() => {
-      setToast({ show: false, type: "", message: "" });
-    }, 3000);
-  };
-
-  const showError = (message) => {
-    setToast({ show: false, type: "", message: "" });
-
-    setTimeout(() => {
-      setToast({
-        show: true,
-        type: "error",
-        message
-      });
-    }, 150);
-
-    setTimeout(() => {
-      setToast({ show: false, type: "", message: "" });
-    }, 3000);
-  };
+  // 🔔 Notificaciones globales (mismo sistema en toda la app)
+  const toast = useToast();
+  const showSuccess = (message) => toast.success(message);
+  const showError = (message) => toast.error(message);
 
   // -----------------------------
   // 🔥 TOGGLE MODO OSCURO / CLARO
@@ -81,27 +44,6 @@ const UsuariosPage = () => {
 
   return (
     <div className={`admin-root ${theme}`}>
-
-      {/* 🔥 TOAST UI */}
-    {toast.show && (
-      <div className={`toast-card ${toast.type}`}>
-        
-        <div className="toast-content">
-          <strong>
-            {toast.type === "success" ? "Success" : "Error"}
-          </strong>
-          <p>{toast.message}</p>
-        </div>
-
-        <button
-          className="toast-close"
-          onClick={() => setToast({ show: false, type: "", message: "" })}
-        >
-          ✖
-        </button>
-
-      </div>
-    )}
 
       {/*===== SIDEBAR =====*/}
       <Sidebar user={user} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />

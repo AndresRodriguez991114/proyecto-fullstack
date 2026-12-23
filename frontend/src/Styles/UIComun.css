@@ -1,0 +1,124 @@
+/* =========================================================
+   🏷️ ETIQUETAS DE ESTADO
+   ========================================================= */
+.estado-badge {
+  --c: #94a3b8;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+}
+
+.estado-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+  flex-shrink: 0;
+}
+
+/* Mismos colores que el modal de historial */
+.estado-badge.activo        { --c: #10b981; }
+.estado-badge.mantenimiento { --c: #3b82f6; }
+.estado-badge.reparacion    { --c: #f59e0b; }
+.estado-badge.envio         { --c: #8f55ff; }
+.estado-badge.retirado      { --c: #ef4444; }
+
+/* En tema claro se oscurece el texto para mejor contraste */
+:root:not([data-theme="dark"]) .estado-badge.activo        { color: #047857; }
+:root:not([data-theme="dark"]) .estado-badge.mantenimiento { color: #1d4ed8; }
+:root:not([data-theme="dark"]) .estado-badge.reparacion    { color: #b45309; }
+:root:not([data-theme="dark"]) .estado-badge.envio         { color: #6d28d9; }
+:root:not([data-theme="dark"]) .estado-badge.retirado      { color: #b91c1c; }
+:root:not([data-theme="dark"]) .estado-badge.otro          { color: #475569; }
+
+/* =========================================================
+   ⏳ FILAS DE CARGA
+   ========================================================= */
+.fila-skeleton td {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.sk-celda {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    rgba(127, 127, 127, 0.12) 25%,
+    rgba(127, 127, 127, 0.26) 50%,
+    rgba(127, 127, 127, 0.12) 75%
+  );
+  background-size: 200% 100%;
+  animation: skShimmer 1.2s infinite linear;
+}
+
+@keyframes skShimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+
+/* =========================================================
+   📭 ESTADO VACÍO
+   ========================================================= */
+.fila-vacia td,
+.fila-vacia:hover td {
+  background: transparent !important;
+}
+
+.estado-vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 12px;
+  text-align: center;
+  color: var(--text);
+}
+
+.estado-vacio-icono {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: rgba(143, 85, 255, 0.12);
+  color: #8f55ff;
+}
+
+.estado-vacio strong {
+  font-size: 15px;
+}
+
+.estado-vacio p {
+  margin: 0;
+  max-width: 360px;
+  font-size: 13.5px;
+  opacity: 0.7;
+}
+
+.estado-vacio-btn {
+  margin-top: 8px;
+  padding: 7px 16px;
+  border-radius: 8px;
+  border: 1px solid #8f55ff;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.estado-vacio-btn:hover {
+  background: rgba(143, 85, 255, 0.12);
+}
