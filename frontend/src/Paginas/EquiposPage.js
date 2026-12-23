@@ -4,6 +4,7 @@ import Header from "../módulos/Header";
 import api from "../api";
 import "../Styles/EquiposPage.css";
 import { Pencil, Trash2 } from "lucide-react";
+import HistorialModal from "../components/HistorialModal";
 
 
 const EquiposPage = () => {
@@ -18,25 +19,11 @@ const EquiposPage = () => {
   const [paginaActual, setPaginaActual] = useState(1);
   const [registrosPorPagina, setRegistrosPorPagina] = useState(10);
   
-  const [equipoHistorial, setEquipoHistorial] = useState([]);
-  const [modalHistorialOpen, setModalHistorialOpen] = useState(false);
+  // Equipo cuyo historial se está mostrando (null = modal cerrado)
+  const [equipoHistorial, setEquipoHistorial] = useState(null);
+  const cerrarHistorial = useCallback(() => setEquipoHistorial(null), []);
 
-  const [toast, setToast] = useState({
-    show: false,
-    type: "success", // success | error
-    message: ""
-  });
-
-  const verHistorial = async (equipo) => {
-    try {
-      const res = await api.get(`/historial/${equipo.id}`);
-      setEquipoHistorial(res.data);
-      setModalHistorialOpen(true);
-    } catch (err) {
-      console.error("Error cargando historial:", err);
-      setToast({ show: true, type: "error", message: "Error cargando historial" });
-    }
-  };
+  const verHistorial = (equipo) => setEquipoHistorial(equipo);
     const [filtros, setFiltros] = useState({
     search: "",
     usuario_nombre: "",
@@ -864,52 +851,8 @@ const validarFormulario = () => {
           </div>
         )}
 
-        {modalHistorialOpen && (
-          <div className="equipos-overlay">
-            <div className="equipos-modal-historial">
-              <h2>Historial del equipo # {equipoDetalle?.serial}</h2>
-
-              <div style={{ maxHeight: "300px", overflowY: "auto" }}>
-                {equipoHistorial.length === 0 ? (
-                  <p>No hay historial disponible.</p>
-                ) : (
-                  <table className="tabla-admin">
-                    <thead>
-                      <tr>
-                        <th>Fecha</th>
-                        <th>Acción</th>
-                        <th>Usuario</th>
-                        <th>Diagnóstico</th>
-                        <th>Acciones</th>
-                        <th>Estado final</th>
-                        <th>Comentario</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {equipoHistorial.map((h) => (
-                        <tr key={h.id}>
-                          <td>{new Date(h.fecha).toLocaleString()}</td>
-                          <td>{h.accion}</td>
-                          <td>{h.usuario || h.usuario_id}</td>
-                          <td>{h.diagnostico}</td>
-                          <td>{h.acciones}</td>
-                          <td>{h.estado_final}</td>
-                          <td>{h.comentario}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-
-              <button
-                className="historial-btn-close"
-                onClick={() => setModalHistorialOpen(false)}
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
+        {equipoHistorial && (
+          <HistorialModal equipo={equipoHistorial} onClose={cerrarHistorial} />
         )}
 
         {showDeleteModal && (
@@ -987,12 +930,6 @@ const validarFormulario = () => {
             PDF
           </button>
         </div>
-
-{toast.show && (
-  <div className={`toast ${toast.type}`}>
-    {toast.message}
-  </div>
-)}
 
         <footer className="admin-legal">
           © 2025 Cloud + Inventory. Todos los derechos reservados.

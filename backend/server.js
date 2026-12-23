@@ -923,41 +923,78 @@ app.delete("/api/departamentos/:id", auth, async (req, res) => {
 // 🟢 REGISTRAR REPARACIÓN / MANTENIMIENTO (HISTORIAL)
 // -------------------------------------------------------------
 app.post("/api/reparaciones", auth, async (req, res) => {
-  try {
-    const {
-      equipoId,
-      estadoFinalId,
-      tipo,
-      acciones,
-      diagnostico, 
-      comentario
-    } = req.body;
+  const {
+    equipoId,
+    estadoFinalId,
+    tipo,
+    acciones,
+    diagnostico,
+    comentario
+  } = req.body;
 
-    if (!equipoId || !estadoFinalId) {
-      return res.status(400).json({
-        error: "equipoId y estadoFinalId son obligatorios"
+  if (!equipoId || !estadoFinalId) {
+    return res.status(400).json({
+      error: "equipoId y estadoFinalId son obligatorios"
+    });
+  }
+
+  // Cliente dedicado: la transacción debe ir por la MISMA conexión
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // 1️⃣ Bloquear la fila del equipo: si llegan dos peticiones iguales
+    //    (doble clic), la segunda espera a que termine la primera.
+    const actual = await client.query(
+      "SELECT estado_id FROM equipos WHERE id = $1 FOR UPDATE",
+      [equipoId]
+    );
+
+    if (actual.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Equipo no encontrado" });
+    }
+
+    // 2️⃣ Si ya está en ese estado, no se registra de nuevo (evita duplicados)
+    if (Number(actual.rows[0].estado_id) === Number(estadoFinalId)) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: "El equipo ya se encuentra en ese estado"
       });
     }
 
-    // 1️⃣ Guardar en historial
-    await pool.query(
-      `INSERT INTO historial 
+    // 3️⃣ Guardar en historial
+    await client.query(
+      `INSERT INTO historial
         (equipo_id, usuario_id, accion, comentario, estado_final_id, acciones, diagnostico)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [equipoId, req.user.id, tipo.toUpperCase(),comentario, estadoFinalId, acciones, diagnostico]
+      [
+        equipoId,
+        req.user.id,
+        (tipo || "REPARACIÓN").toUpperCase(),
+        comentario || null,
+        estadoFinalId,
+        acciones || null,
+        diagnostico || null
+      ]
     );
 
-    // 2️⃣ Actualizar estado actual del equipo
-    await pool.query(
+    // 4️⃣ Actualizar estado actual del equipo
+    await client.query(
       "UPDATE equipos SET estado_id = $1 WHERE id = $2",
       [estadoFinalId, equipoId]
     );
 
+    await client.query("COMMIT");
     res.json({ msg: "Reparación registrada correctamente" });
 
   } catch (err) {
+    await client.query("ROLLBACK");
     console.error("❌ Error creando reparación:", err);
     res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
   }
 });
 
@@ -1020,6 +1057,14 @@ app.put("/api/equipos/:id/cerrar", auth, async (req, res) => {
     }
 
     const tipo = estadoActual.rows[0].nombre; // Reparacion | Mantenimiento
+
+    // Si ya se cerró (doble clic / reintento), no se registra otra vez
+    if (!["Reparacion", "Mantenimiento"].includes(tipo)) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: "El equipo ya no está en reparación ni mantenimiento"
+      });
+    }
 
     // 2️⃣ Cambiar estado a Listo para envio
     const equipoResult = await client.query(`
@@ -1217,7 +1262,14 @@ app.put("/api/equipos/:id/enviar", auth, async (req, res) => {
       return res.status(404).json({ error: "Equipo no encontrado" });
     }
 
-    const estadoNombre = estadoActual.rows[0].nombre; // por ejemplo "Listo para envio"
+    // Solo se envía si sigue "Listo para envío" (5). Si ya se envió
+    // (doble clic / reintento), no se registra otra vez en el historial.
+    if (Number(estadoActual.rows[0].id) !== 5) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        error: "El equipo ya fue enviado o no está listo para envío"
+      });
+    }
 
     // 2️⃣ Cambiar estado a Activo (id = 1)
     const equipoResult = await client.query(`
@@ -1291,7 +1343,11 @@ app.get("/api/equipos/resumen-estados", auth, async (req, res) => {
 //                🟢 LISTAR HISTORIAL DE UN EQUIPO
 // -------------------------------------------------------------
 app.get("/api/historial/:equipoId", auth, async (req, res) => {
-  const { equipoId } = req.params;
+  const equipoId = Number(req.params.equipoId);
+
+  if (!Number.isInteger(equipoId) || equipoId <= 0) {
+    return res.status(400).json({ error: "Id de equipo inválido" });
+  }
 
   try {
     const r = await pool.query(`
@@ -1308,7 +1364,7 @@ app.get("/api/historial/:equipoId", auth, async (req, res) => {
       LEFT JOIN estados es ON h.estado_final_id = es.id
       LEFT JOIN usuarios u ON h.usuario_id = u.id
       WHERE h.equipo_id = $1
-      ORDER BY h.fecha DESC
+      ORDER BY h.fecha DESC, h.id DESC
     `, [equipoId]);
 
     res.json(r.rows);

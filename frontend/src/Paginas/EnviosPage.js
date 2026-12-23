@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {FiSend} from "react-icons/fi";
 import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
@@ -37,6 +37,20 @@ const EnviosPage = () => {
   // ⏳ estado de envío en curso (progreso)
   const [enviando, setEnviando] = useState(false);
   const [progreso, setProgreso] = useState({ actual: 0, total: 0 });
+
+  // Candado inmediato contra doble clic: el estado `enviando` tarda un
+  // render en actualizarse, el ref cambia en el mismo instante.
+  const enviandoRef = useRef(false);
+  const bloquear = () => {
+    if (enviandoRef.current) return false;
+    enviandoRef.current = true;
+    setEnviando(true);
+    return true;
+  };
+  const desbloquear = () => {
+    enviandoRef.current = false;
+    setEnviando(false);
+  };
 
   const cerrarModal = () => {
     if (enviando) return; // no cerrar mientras se procesa
@@ -142,8 +156,7 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
      🚚 ENVÍO INDIVIDUAL
   ============================ */
   const cerrarProceso = async () => {
-    if (enviando) return;
-    setEnviando(true);
+    if (!bloquear()) return;
     setProgreso({ actual: 0, total: 1 });
     try {
       await api.put(`/equipos/${equipoSeleccionado.id}/enviar`, {
@@ -159,9 +172,15 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
       cargarEquipos();
     } catch (err) {
       console.error("Error cerrando proceso:", err);
-      alert("Error al cerrar el proceso");
+      if (err.response?.status === 409) {
+        // Ya se había enviado: refrescar la lista en lugar de reintentar
+        setModalCerrar(false);
+        setEquipoSeleccionado(null);
+        cargarEquipos();
+      }
+      alert(err.response?.data?.error || "Error al cerrar el proceso");
     } finally {
-      setEnviando(false);
+      desbloquear();
     }
   };
 
@@ -169,10 +188,9 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
      🚀 ENVÍO MASIVO
   ============================ */
   const envioMasivo = async () => {
-    if (enviando) return;
+    if (!bloquear()) return;
     const ids = [...seleccionados];
 
-    setEnviando(true);
     setProgreso({ actual: 0, total: ids.length });
 
     try {
@@ -200,7 +218,7 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
       console.error("Error en envío masivo:", err);
       alert("Error en el envío masivo. No se envió ningún equipo, intenta de nuevo.");
     } finally {
-      setEnviando(false);
+      desbloquear();
     }
   };
 

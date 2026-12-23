@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
 import api from "../api";
 import "../Styles/ReparacionPage.css";
 import { createPortal } from "react-dom";
+import HistorialModal from "../components/HistorialModal";
 
 
 
@@ -18,20 +19,29 @@ const ReparacionPage = () => {
   const [estados, setEstados] = useState([]);
   const [equiposEnProceso, setEquiposEnProceso] = useState([]);
   const [mostrarLista, setMostrarLista] = useState(true);
-  const [equipoHistorial, setEquipoHistorial] = useState([]);
-  const [modalHistorialOpen, setModalHistorialOpen] = useState(false);
+  // Equipo cuyo historial se está mostrando (null = modal cerrado)
+  const [equipoHistorial, setEquipoHistorial] = useState(null);
+  const cerrarHistorial = useCallback(() => setEquipoHistorial(null), []);
   const estadosPermitidos = ["Mantenimiento", "Reparacion"];
 
-  const verHistorial = async (equipo) => {
-    try {
-      const res = await api.get(`/historial/${equipo.id}`);
-      setEquipoHistorial(res.data);
-      setModalHistorialOpen(true);
-    } catch (err) {
-      console.error("Error cargando historial:", err);
-      setToast({ show: true, type: "error", message: "Error cargando historial" });
-    }
+  // ⏳ Evita registrar dos veces lo mismo por doble clic.
+  // El ref se actualiza al instante (el estado tarda un render).
+  const procesandoRef = useRef(false);
+  const [procesando, setProcesando] = useState(false);
+
+  const iniciarProceso = () => {
+    if (procesandoRef.current) return false;
+    procesandoRef.current = true;
+    setProcesando(true);
+    return true;
   };
+
+  const terminarProceso = () => {
+    procesandoRef.current = false;
+    setProcesando(false);
+  };
+
+  const verHistorial = (equipo) => setEquipoHistorial(equipo);
 
   const [form, setForm] = useState({
     tipo: "Reparación",
@@ -106,6 +116,8 @@ const finalizarReparacion = async () => {
     return;
   }
 
+  if (!iniciarProceso()) return;
+
   try {
     await api.put(`/equipos/${equipoCerrar.id}/cerrar`, {
       estado_id: 1,
@@ -125,11 +137,18 @@ const finalizarReparacion = async () => {
     cerrarModal();
     cargarEquiposEnProceso();
   } catch (error) {
+    // 409 = ya se había finalizado (p. ej. otra pestaña o reintento)
+    if (error.response?.status === 409) {
+      cerrarModal();
+      cargarEquiposEnProceso();
+    }
     setToast({
       show: true,
       type: "error",
-      message: "Error al finalizar la reparación",
+      message: error.response?.data?.error || "Error al finalizar la reparación",
     });
+  } finally {
+    terminarProceso();
   }
 };
 
@@ -192,6 +211,8 @@ const finalizarReparacion = async () => {
       return;
     }
 
+    if (!iniciarProceso()) return;
+
     try {
     await api.post("/reparaciones", {
       equipoId: equipo.id,
@@ -239,8 +260,10 @@ const finalizarReparacion = async () => {
       setToast({
         show: true,
         type: "error",
-        message: "Error al guardar la reparación"
+        message: err.response?.data?.error || "Error al guardar la reparación"
       });
+    } finally {
+      terminarProceso();
     }
   };
 
@@ -288,8 +311,12 @@ const finalizarReparacion = async () => {
                       Cancelar
                     </button>
 
-                    <button className="modal-save" onClick={finalizarReparacion}>
-                      Finalizar
+                    <button
+                      className="modal-save"
+                      onClick={finalizarReparacion}
+                      disabled={procesando}
+                    >
+                      {procesando ? "Finalizando..." : "Finalizar"}
                     </button>
                   </div>
                 </div>
@@ -398,52 +425,8 @@ const finalizarReparacion = async () => {
          </section>
         )}
 
-        {modalHistorialOpen && (
-          <div className="equipos-overlay">
-            <div className="equipos-modal-historial">
-              <h2>Historial del equipo</h2>
-
-              <div style={{ maxHeight: "300px", overflowY: "auto" }}>
-                {equipoHistorial.length === 0 ? (
-                  <p>No hay historial disponible.</p>
-                ) : (
-                  <table className="tabla-admin">
-                    <thead>
-                      <tr>
-                        <th>Fecha</th>
-                        <th>Acción</th>
-                        <th>Usuario</th>
-                        <th>Diagnóstico</th>
-                        <th>Acciones</th>
-                        <th>Estado</th>
-                        <th>Comentario</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {equipoHistorial.map((h) => (
-                        <tr key={h.id}>
-                          <td>{new Date(h.fecha).toLocaleString()}</td>
-                          <td>{h.accion}</td>
-                          <td>{h.usuario || h.usuario_id}</td>
-                          <td>{h.diagnostico}</td>
-                          <td>{h.acciones}</td>
-                          <td>{h.estado_final}</td>
-                          <td>{h.comentario}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-
-              <button
-                className="historial-btn-close"
-                onClick={() => setModalHistorialOpen(false)}
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
+        {equipoHistorial && (
+          <HistorialModal equipo={equipoHistorial} onClose={cerrarHistorial} />
         )}
 
         {/* EQUIPO ENCONTRADO */}
@@ -536,8 +519,8 @@ const finalizarReparacion = async () => {
             </select>
             </div>
 
-            <button className="btn-primary" type="submit">
-              Guardar
+            <button className="btn-primary" type="submit" disabled={procesando}>
+              {procesando ? "Guardando..." : "Guardar"}
             </button>
           </form>
         )}
