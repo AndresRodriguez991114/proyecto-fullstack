@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Tag, Plus, Pencil, Trash2 } from "lucide-react";
-import Toast from "../components/Toast";
+import { useToast } from "../components/Notificaciones";
 import ConfirmModal from "../components/ConfirmModal";
 import {
     obtenerMarcas,
@@ -15,12 +15,7 @@ const GestionMarcas = () => {
     const [loading, setLoading] = useState(true);
     const [editando, setEditando] = useState(null);
     const [nuevoNombre, setNuevoNombre] = useState("");
-    const [toast, setToast] = useState({
-        show: false,
-        type: "success",
-        title: "",
-        message: ""
-    });
+    const toast = useToast();
 
     const [modalEliminar, setModalEliminar] = useState(false);
     const [marcaEliminar, setMarcaEliminar] = useState(null);
@@ -43,20 +38,10 @@ const GestionMarcas = () => {
             await crearMarca(marca);
             setMarca("");
             await cargarMarcas();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Marca creada",
-                message: "La marca fue creada correctamente."
-            });
+            toast.success("La marca fue creada correctamente.", { titulo: "Marca creada" });
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "Ocurrió un error al crear la marca."
-            });
+            toast.error(error.response?.data?.error || "Ocurrió un error al crear la marca.", { titulo: "Error" });
         }
     };
 
@@ -72,20 +57,10 @@ const GestionMarcas = () => {
             setEditando(null);
             setNuevoNombre("");
             await cargarMarcas();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Marca actualizada",
-                message: "La marca fue actualizada correctamente."
-            });
+            toast.success("La marca fue actualizada correctamente.", { titulo: "Marca actualizada" });
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "Ocurrió un error al actualizar."
-            });
+            toast.error(error.response?.data?.error || "Ocurrió un error al actualizar.", { titulo: "Error" });
         }
     };
 
@@ -95,19 +70,9 @@ const GestionMarcas = () => {
             setModalEliminar(false);
             setMarcaEliminar(null);
             cargarMarcas();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Marca eliminada",
-                message: "La marca fue eliminada correctamente."
-            });
+            toast.success("La marca fue eliminada correctamente.", { titulo: "Marca eliminada" });
         } catch (error) {
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "No fue posible eliminar."
-            });
+            toast.error(error.response?.data?.error || "No fue posible eliminar.", { titulo: "Error" });
         }
     };
 
@@ -204,18 +169,6 @@ const GestionMarcas = () => {
                 </div>
             </div>
             
-            <Toast
-                show={toast.show}
-                type={toast.type}
-                title={toast.title}
-                message={toast.message}
-                onClose={() =>
-                    setToast({
-                        ...toast,
-                        show: false,
-                    })
-                }
-            />
 
             {/* Modal actualizado con la estructura visual de la imagen */}
             <ConfirmModal

@@ -51,6 +51,7 @@
 /* TEXTAREA */
 .envio-modal textarea {
   width: 100%;
+  box-sizing: border-box; /* que el relleno no lo haga salirse del modal */
   height: 90px;
   border-radius: 12px;
   border: 1px solid var(--card-border);
@@ -191,4 +192,249 @@
   border: var(--textarea-border);
   border-radius: 10px;
   padding: 12px;
+}
+/* =========================================================
+   ✅ FILA SELECCIONADA
+   ========================================================= */
+.tabla-envios tr.fila-seleccionada td {
+  background: rgba(143, 85, 255, 0.07);
+}
+
+/* Elementos que solo existen en celular */
+.envios-sel-todos,
+.envio-barra-movil {
+  display: none;
+}
+
+/* =========================================================
+   📱 ENVÍOS EN CELULAR: la tabla pasa a tarjetas
+   ========================================================= */
+@media (max-width: 768px) {
+  /* El botón masivo de la barra superior se reemplaza por la barra fija */
+  .envios-page .btn-envio-masivo {
+    display: none;
+  }
+
+  .envios-page .equipos-toolbar .toolbar-left {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .envios-page .equipos-toolbar .toolbar-left input {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* Contenedor: sin scroll horizontal */
+  .tabla-contenedor:has(.tabla-envios) {
+    padding: 16px 12px;
+    overflow-x: visible;
+  }
+
+  .tabla-contenedor:has(.tabla-envios) h2 {
+    font-size: 19px;
+    margin: 4px 4px 12px;
+  }
+
+  /* "Seleccionar todos" */
+  .envios-sel-todos {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .envios-sel-todos input,
+  .tabla-envios .col-check input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--morado);
+    cursor: pointer;
+  }
+
+  .tabla-envios {
+    min-width: 0;
+    display: block;
+  }
+
+  .tabla-envios thead {
+    display: none;
+  }
+
+  .tabla-envios tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Cada equipo = una tarjeta */
+  .tabla-envios tbody tr:not(.fila-vacia):not(.fila-skeleton) {
+    display: grid;
+    grid-template-columns: 32px 1fr auto;
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: center;
+    padding: 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    background: var(--card-bg);
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .tabla-envios tbody tr.fila-seleccionada {
+    border-color: var(--morado);
+    background: rgba(143, 85, 255, 0.07);
+  }
+
+  .tabla-envios tr.fila-seleccionada td {
+    background: transparent;
+  }
+
+  .tabla-envios tbody td {
+    padding: 0;
+    border: none;
+  }
+
+  /* Fila 1: casilla | serial | botón enviar */
+  .tabla-envios .col-check {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: start;
+    padding-top: 2px;
+  }
+
+  .tabla-envios .col-serial {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 16px;
+    font-weight: 700;
+    word-break: break-all;
+  }
+
+  .tabla-envios .col-accion {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+
+  .tabla-envios .col-accion .btn-small {
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    font-size: 16px;
+  }
+
+  /* Fila 2: estado */
+  .tabla-envios .col-estado {
+    grid-column: 2;
+    grid-row: 2;
+    margin-bottom: 8px;
+  }
+
+  /* Resto de datos: "etiqueta ........ valor" */
+  .tabla-envios .col-dato {
+    grid-column: 2 / 4;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    font-size: 14px;
+    border-top: 1px dashed var(--card-border);
+  }
+
+  .tabla-envios .col-dato::before {
+    content: attr(data-label);
+    font-weight: 500;
+    opacity: 0.6;
+  }
+
+  /* El serial ya va arriba: no repetir la etiqueta */
+  .tabla-envios .col-serial::before {
+    content: none;
+  }
+
+  /* Carga y vacío ocupan todo el ancho */
+  .tabla-envios .fila-skeleton,
+  .tabla-envios .fila-vacia {
+    display: block;
+  }
+
+  .tabla-envios .fila-skeleton td {
+    display: block;
+    padding: 6px 0;
+  }
+
+  .tabla-envios .fila-vacia td {
+    display: block;
+  }
+
+  /* Barra fija inferior con el envío masivo */
+  .envio-barra-movil {
+    display: flex;
+    gap: 10px;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 900;
+    padding: 10px;
+    border-radius: 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    animation: barraSube 0.2s ease;
+  }
+
+  @keyframes barraSube {
+    from { transform: translateY(20px); opacity: 0; }
+    to   { transform: none; opacity: 1; }
+  }
+
+  .envio-barra-limpiar {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: transparent;
+    color: var(--text);
+    font-size: 14px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .envio-barra-enviar {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px;
+    font-size: 15px;
+  }
+
+  /* Espacio para que la barra no tape el final de la lista */
+  .envios-page .admin-legal.con-barra-envio {
+    padding-bottom: 90px;
+  }
+
+  .envios-page .admin-legal {
+    margin-top: 24px;
+  }
+
+  /* Modal de confirmación a lo ancho de la pantalla */
+  .envios-page .envio-modal {
+    width: calc(100% - 32px);
+    max-width: 420px;
+    box-sizing: border-box;
+    padding: 24px 18px;
+  }
 }

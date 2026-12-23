@@ -5,7 +5,7 @@
   --hist-reparacion: #f59e0b;
   --hist-mantenimiento: #3b82f6;
   --hist-finalizado: #10b981;
-  --hist-envio: #8f55ff;
+  --hist-envio: var(--morado);
   --hist-otro: #94a3b8;
 
   position: fixed;

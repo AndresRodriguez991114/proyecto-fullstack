@@ -96,7 +96,7 @@
 
 .config-btn{
 
-    background: linear-gradient(90deg,#5e2fb8,#8f55ff);
+    background: linear-gradient(90deg,var(--morado-oscuro),var(--morado));
     color:white;
     border:none;
     border-radius:10px;
@@ -109,7 +109,7 @@
 
 .config-btn:hover{
 
-   background: linear-gradient(90deg, #8f55ff, #5e2fb8);
+   background: linear-gradient(90deg, var(--morado), var(--morado-oscuro));
    transform: scale(1.03);
 }
 

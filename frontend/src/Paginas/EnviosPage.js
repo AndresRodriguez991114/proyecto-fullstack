@@ -240,7 +240,7 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
   };
 
   return (
-    <div className="admin-root">
+    <div className="admin-root envios-page">
       <Sidebar user={user} menuOpen={menuOpen} setMenuOpen={setMenuOpen} />
 
       <main className="admin-main">
@@ -381,7 +381,19 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
         <section className="tabla-contenedor panel-slide">
           <h2>Equipos Disponibles para envio</h2>
 
-            <table className="tabla-admin">
+          {/* 📱 Solo celular: "seleccionar todos" (el encabezado de la tabla se oculta) */}
+          {!loading && equiposFiltrados.length > 0 && (
+            <label className="envios-sel-todos">
+              <input
+                type="checkbox"
+                onChange={seleccionarTodos}
+                checked={seleccionados.length === equiposFiltrados.length}
+              />
+              Seleccionar todos ({equiposFiltrados.length})
+            </label>
+          )}
+
+            <table className="tabla-admin tabla-envios">
               <thead>
                 <tr>
                   <th>
@@ -409,26 +421,32 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
                 {loading && <FilasCargando columnas={9} />}
 
                 {!loading && equiposFiltrados.map(e => (
-                  <tr key={e.id}>
-                    <td>
+                  <tr
+                    key={e.id}
+                    className={seleccionados.includes(e.id) ? "fila-seleccionada" : ""}
+                  >
+                    {/* data-label: en celular la fila se muestra como tarjeta */}
+                    <td className="col-check">
                       <input
                         type="checkbox"
+                        aria-label={`Seleccionar equipo ${e.serial || e.id}`}
                         checked={seleccionados.includes(e.id)}
                         onChange={() => toggleSeleccion(e.id)}
                       />
                     </td>
-                    <td>{e.id}</td>
-                    <td>{e.serial}</td>
-                    <td>{e.sn}</td>
-                    <td>{e.tipo}</td>
-                    <td>{e.marca}</td>
-                    <td>{e.modelo}</td>
-                    <td><EstadoBadge estado={e.estado} /></td>
+                    <td className="col-dato" data-label="ID">{e.id}</td>
+                    <td className="col-serial" data-label="Serial">{e.serial}</td>
+                    <td className="col-dato" data-label="S/N">{e.sn}</td>
+                    <td className="col-dato" data-label="Tipo">{e.tipo}</td>
+                    <td className="col-dato" data-label="Marca">{e.marca}</td>
+                    <td className="col-dato" data-label="Modelo">{e.modelo}</td>
+                    <td className="col-estado"><EstadoBadge estado={e.estado} /></td>
 
-                    <td>
+                    <td className="col-accion">
                       <button
                         className="btn-small btn-edit"
                         title="Enviar"
+                        aria-label={`Enviar equipo ${e.serial || e.id}`}
                         onClick={() => {
                           setEquipoSeleccionado(e);
                           setModalCerrar(true);
@@ -531,7 +549,28 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
           </div>
         )}
 
-        <footer className="admin-legal">
+        {/* 📱 Solo celular: barra fija inferior para el envío masivo */}
+        {seleccionados.length > 0 && !modalCerrar && (
+          <div className="envio-barra-movil" role="region" aria-label="Envío de equipos seleccionados">
+            <button
+              className="envio-barra-limpiar"
+              onClick={() => setSeleccionados([])}
+            >
+              Quitar ({seleccionados.length})
+            </button>
+            <button
+              className="btn-gold envio-barra-enviar"
+              onClick={() => setModalCerrar(true)}
+            >
+              <FiSend /> Enviar {seleccionados.length}{" "}
+              {seleccionados.length === 1 ? "equipo" : "equipos"}
+            </button>
+          </div>
+        )}
+
+        <footer
+          className={`admin-legal ${seleccionados.length > 0 ? "con-barra-envio" : ""}`}
+        >
           © 2025 Cloud + Inventory. Todos los derechos reservados.
         </footer>
       </main>

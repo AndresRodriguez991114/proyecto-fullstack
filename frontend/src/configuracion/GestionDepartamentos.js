@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Building2, Plus, Pencil, Trash2 } from "lucide-react";
-import Toast from "../components/Toast";
+import { useToast } from "../components/Notificaciones";
 import ConfirmModal from "../components/ConfirmModal";
 import {
     obtenerDepartamentos,
@@ -15,27 +15,22 @@ const GestionDepartamentos = () => {
     const [loading, setLoading] = useState(true);
     const [editando, setEditando] = useState(null);
     const [nuevoNombre, setNuevoNombre] = useState("");
-    const [toast, setToast] = useState({ show: false, type: "success", title: "", message: "" });
+    const toast = useToast();
     const [modalEliminar, setModalEliminar] = useState(false);
     const [departamentoEliminar, setDepartamentoEliminar] = useState(null);
 
-    const cargarDepartamentos = async () => {
+    const cargarDepartamentos = useCallback(async () => {
         try {
             setLoading(true);
             const data = await obtenerDepartamentos();
             setDepartamentos(data);
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "No se pudieron cargar los departamentos."
-            });
+            toast.error(error.response?.data?.error || "No se pudieron cargar los departamentos.", { titulo: "Error" });
         } finally {
             setLoading(false);
         }
-    };
+    }, [toast]);
 
     const guardarDepartamento = async () => {
         if (!departamento.trim()) return;
@@ -44,20 +39,10 @@ const GestionDepartamentos = () => {
             await crearDepartamento(departamento);
             setDepartamento("");
             await cargarDepartamentos();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Departamento creado",
-                message: "El departamento fue creado correctamente."
-            });
+            toast.success("El departamento fue creado correctamente.", { titulo: "Departamento creado" });
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "Ocurrió un error al crear el departamento."
-            });
+            toast.error(error.response?.data?.error || "Ocurrió un error al crear el departamento.", { titulo: "Error" });
         }
     };
 
@@ -74,20 +59,10 @@ const GestionDepartamentos = () => {
             setEditando(null);
             setNuevoNombre("");
             await cargarDepartamentos();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Departamento actualizado",
-                message: "El departamento fue actualizado correctamente."
-            });
+            toast.success("El departamento fue actualizado correctamente.", { titulo: "Departamento actualizado" });
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "Ocurrió un error al actualizar."
-            });
+            toast.error(error.response?.data?.error || "Ocurrió un error al actualizar.", { titulo: "Error" });
         }
     };
 
@@ -97,26 +72,16 @@ const GestionDepartamentos = () => {
             setModalEliminar(false);
             setDepartamentoEliminar(null);
             await cargarDepartamentos();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Departamento eliminado",
-                message: "El departamento fue eliminado correctamente."
-            });
+            toast.success("El departamento fue eliminado correctamente.", { titulo: "Departamento eliminado" });
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "No fue posible eliminar."
-            });
+            toast.error(error.response?.data?.error || "No fue posible eliminar.", { titulo: "Error" });
         }
     };
 
     useEffect(() => {
         cargarDepartamentos();
-    }, []);
+    }, [cargarDepartamentos]);
 
     return (
         <div className="config-card">
@@ -204,13 +169,6 @@ const GestionDepartamentos = () => {
                 </div>
             </div>
 
-            <Toast
-                show={toast.show}
-                type={toast.type}
-                title={toast.title}
-                message={toast.message}
-                onClose={() => setToast((prev) => ({ ...prev, show: false }))}
-            />
 
             <ConfirmModal
                 show={modalEliminar}

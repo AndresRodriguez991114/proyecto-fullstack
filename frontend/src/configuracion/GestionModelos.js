@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Laptop, Plus, Pencil, Trash2 } from "lucide-react";
-import Toast from "../components/Toast";
+import { useToast } from "../components/Notificaciones";
 import ConfirmModal from "../components/ConfirmModal";
 import { obtenerModelos, crearModelo, actualizarModelo, eliminarModelo } from "../services/modelosService";
 import { obtenerMarcas } from "../services/marcasService";
@@ -18,7 +18,7 @@ const GestionModelos = () => {
     const [nuevoNombre, setNuevoNombre] = useState("");
     const [nuevaMarcaId, setNuevaMarcaId] = useState("");
     const [nuevoTipoId, setNuevoTipoId] = useState("");
-    const [toast, setToast] = useState({ show: false, type: "success", title: "", message: "" });
+    const toast = useToast();
     const [modalEliminar, setModalEliminar] = useState(false);
     const [modeloEliminar, setModeloEliminar] = useState(null);
 
@@ -40,16 +40,11 @@ const GestionModelos = () => {
             setModelos(modelosData);
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "No se pudieron cargar los modelos."
-            });
+            toast.error(error.response?.data?.error || "No se pudieron cargar los modelos.", { titulo: "Error" });
         } finally {
             setLoading(false);
         }
-    }, [obtenerTipos]);
+    }, [obtenerTipos, toast]);
 
     const guardarModelo = async () => {
         if (!modelo.trim() || !marcaId) return;
@@ -60,20 +55,10 @@ const GestionModelos = () => {
             setMarcaId("");
             setTipoId("");
             await cargarDatos();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Modelo creado",
-                message: "El modelo fue creado correctamente."
-            });
+            toast.success("El modelo fue creado correctamente.", { titulo: "Modelo creado" });
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "Ocurrió un error al crear el modelo."
-            });
+            toast.error(error.response?.data?.error || "Ocurrió un error al crear el modelo.", { titulo: "Error" });
         }
     };
 
@@ -98,20 +83,10 @@ const GestionModelos = () => {
             setNuevaMarcaId("");
             setNuevoTipoId("");
             await cargarDatos();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Modelo actualizado",
-                message: "El modelo fue actualizado correctamente."
-            });
+            toast.success("El modelo fue actualizado correctamente.", { titulo: "Modelo actualizado" });
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "Ocurrió un error al actualizar."
-            });
+            toast.error(error.response?.data?.error || "Ocurrió un error al actualizar.", { titulo: "Error" });
         }
     };
 
@@ -121,20 +96,10 @@ const GestionModelos = () => {
             setModalEliminar(false);
             setModeloEliminar(null);
             await cargarDatos();
-            setToast({
-                show: true,
-                type: "success",
-                title: "Modelo eliminado",
-                message: "El modelo fue eliminado correctamente."
-            });
+            toast.success("El modelo fue eliminado correctamente.", { titulo: "Modelo eliminado" });
         } catch (error) {
             console.error(error);
-            setToast({
-                show: true,
-                type: "error",
-                title: "Error",
-                message: error.response?.data?.error || "No fue posible eliminar."
-            });
+            toast.error(error.response?.data?.error || "No fue posible eliminar.", { titulo: "Error" });
         }
     };
 
@@ -276,13 +241,6 @@ const GestionModelos = () => {
                 </div>
             </div>
 
-            <Toast
-                show={toast.show}
-                type={toast.type}
-                title={toast.title}
-                message={toast.message}
-                onClose={() => setToast((prev) => ({ ...prev, show: false }))}
-            />
 
             <ConfirmModal
                 show={modalEliminar}

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   DatabaseBackup,
@@ -7,7 +7,7 @@ import {
   FileText,
   ChevronRight,
 } from "lucide-react";
-import Toast from "../components/Toast";
+import { useToast } from "../components/Notificaciones";
 import api from "../api";
 import { crearMarca } from "../services/marcasService";
 import { crearModelo } from "../services/modelosService";
@@ -16,10 +16,10 @@ import { crearDepartamento } from "../services/departamentosService";
 const AccesosRapidos = () => {
   const navigate = useNavigate();
   const archivoRef = useRef(null);
-  const [toast, setToast] = useState({ show: false, type: "success", title: "", message: "" });
+  const toast = useToast();
 
   const mostrarToast = (type, title, message) => {
-    setToast({ show: true, type, title, message });
+    toast[type](message, { titulo: title });
   };
 
   const descargarCopia = async () => {
@@ -156,13 +156,6 @@ const AccesosRapidos = () => {
         hidden
       />
 
-      <Toast
-        show={toast.show}
-        type={toast.type}
-        title={toast.title}
-        message={toast.message}
-        onClose={() => setToast((prev) => ({ ...prev, show: false }))}
-      />
 
     </div>
   );
