@@ -559,7 +559,7 @@ const validarFormulario = () => {
               </div>
 
               {/* TABLA DE ADMINISTRACIÓN */}
-              <table className="tabla-admin">
+              <table className="tabla-admin tabla-equipos">
                 <thead>
                   <tr>
                     <th>ID</th>
@@ -582,9 +582,9 @@ const validarFormulario = () => {
                       <td>{e.sn}</td>
                       <td>{e.tipo}</td>
                       <td>{e.marca}</td>
-                      <td>{e.modelo}</td>
+                      <td className="col-modelo">{e.modelo}</td>
                       <td><EstadoBadge estado={e.estado} /></td>
-                      <td>
+                      <td className="col-acciones">
                         {/* 👁️ VER DETALLE */}
                         <button
                           className="btn-small btn-view"

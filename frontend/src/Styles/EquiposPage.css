@@ -432,3 +432,40 @@
     opacity:.5;
     cursor:not-allowed;
 }
+/* =========================================================
+   📋 TABLA DE EQUIPOS: filas compactas
+   Los datos cortos no se parten en dos líneas y los botones de
+   acciones van siempre en fila. Si la pantalla es angosta, la
+   tabla se desplaza hacia los lados en vez de crecer hacia abajo.
+   ========================================================= */
+.tabla-equipos th,
+.tabla-equipos td {
+  white-space: nowrap;
+  padding: 10px 12px;
+}
+
+/* El modelo puede ser largo: ese sí puede ocupar dos líneas */
+.tabla-equipos td.col-modelo {
+  white-space: normal;
+  min-width: 90px;
+  max-width: 200px;
+}
+
+.tabla-equipos td.col-acciones {
+  width: 1%;              /* la columna toma solo el ancho de sus botones */
+}
+
+.tabla-equipos td.col-acciones .btn-small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.tabla-equipos td.col-acciones .btn-small:last-child {
+  margin-right: 0;
+}
