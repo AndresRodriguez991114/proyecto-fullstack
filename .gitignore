@@ -3,3 +3,6 @@
 .env
 .env.*
 !.env.example
+
+# Dependencias: se instalan con npm install, no se suben a Git
+node_modules/
