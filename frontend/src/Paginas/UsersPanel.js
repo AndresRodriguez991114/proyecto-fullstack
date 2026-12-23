@@ -62,8 +62,9 @@ const UsersPanel = ({ onTotalChange, openUserModal, setOpenUserModal, showSucces
       fetchUsers();
     } catch (err) {
       console.error("Error guardando usuario:", err);
-      setServerMsg("Error guardando usuario");
-      showError("Error guardando usuario");
+      const msg = err.response?.data?.error || "Error guardando usuario";
+      setServerMsg(msg);
+      showError(msg);
     }
   };
 
@@ -103,7 +104,7 @@ const handleDelete = async () => {
 
   } catch (err) {
     console.error("Error eliminando usuario:", err);
-    showError("Error al eliminar el usuario");
+    showError(err.response?.data?.error || "Error al eliminar el usuario");
   }
 };
 

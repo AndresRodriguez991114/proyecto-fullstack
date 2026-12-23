@@ -5,8 +5,9 @@ import dotenv from "dotenv";
 import dns from "dns";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { auth } from "./middleware/auth.js";
+import { auth, soloAdmin, esAdmin } from "./middleware/auth.js";
 import reportesRoutes from "./routes/reportes.routes.js";
+import importarRoutes from "./routes/importar.routes.js";
 
 
 dotenv.config();
@@ -88,6 +89,8 @@ pool.on("error", (err) => {
 
 const app = express();
 app.disable("x-powered-by");
+// Render pasa la IP real del cliente en X-Forwarded-For
+app.set("trust proxy", 1);
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -102,8 +105,75 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization"]
   })
 );
+// La importación de Excel usa su propio límite (8 MB): va antes del parser global
+app.use("/api/importar", importarRoutes);
 app.use(express.json({ limit: "1mb" }));
 app.use("/api/reportes", reportesRoutes);
+
+// -------------------------------------------------------------
+//   ⚠️ RESPUESTA DE ERROR
+//   El detalle técnico queda en los logs del hosting; al cliente
+//   solo le llega un mensaje entendible (sin tablas, columnas, etc.).
+// -------------------------------------------------------------
+function responderError(res, err) {
+  const req = res.req;
+
+  // Violación de llave foránea
+  if (err.code === "23503") {
+    return res.status(409).json({
+      error: req.method === "DELETE"
+        ? "No se puede eliminar porque hay equipos u otros registros que lo usan."
+        : "Alguno de los datos seleccionados ya no existe. Recarga la página e intenta de nuevo."
+    });
+  }
+
+  // Valor duplicado (restricción UNIQUE)
+  if (err.code === "23505") {
+    return res.status(409).json({ error: "Ya existe un registro con esos datos." });
+  }
+
+  console.error(`❌ ${req.method} ${req.originalUrl}:`, err);
+  return res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo." });
+}
+
+// -------------------------------------------------------------
+//   🚦 LÍMITE DE INTENTOS DE LOGIN
+//   10 intentos fallidos por correo y dirección IP cada 15 minutos.
+//   Se guarda en memoria: se reinicia si el servidor se reinicia.
+// -------------------------------------------------------------
+const LOGIN_MAX_FALLOS = 10;
+const LOGIN_VENTANA_MS = 15 * 60 * 1000;
+const fallosLogin = new Map(); // "ip|correo" -> { n, desde }
+
+const claveLogin = (req, email) => `${req.ip}|${email}`;
+
+const minutosBloqueado = (clave) => {
+  const r = fallosLogin.get(clave);
+  if (!r) return 0;
+  const restante = r.desde + LOGIN_VENTANA_MS - Date.now();
+  if (restante <= 0) {
+    fallosLogin.delete(clave);
+    return 0;
+  }
+  return r.n >= LOGIN_MAX_FALLOS ? Math.ceil(restante / 60000) : 0;
+};
+
+const registrarFalloLogin = (clave) => {
+  const r = fallosLogin.get(clave);
+  if (!r || Date.now() - r.desde > LOGIN_VENTANA_MS) {
+    fallosLogin.set(clave, { n: 1, desde: Date.now() });
+  } else {
+    r.n += 1;
+  }
+};
+
+// Limpieza periódica para que el mapa no crezca sin límite
+setInterval(() => {
+  const ahora = Date.now();
+  for (const [clave, r] of fallosLogin) {
+    if (ahora - r.desde > LOGIN_VENTANA_MS) fallosLogin.delete(clave);
+  }
+}, LOGIN_VENTANA_MS).unref();
 
 
 // -------------------------------------------------------------
@@ -124,7 +194,8 @@ app.get("/health", async (req, res) => {
     await pool.query("SELECT 1");
     res.status(200).json({ ok: true, db: "connected", version: VERSION });
   } catch (err) {
-    res.status(503).json({ ok: false, db: "disconnected", version: VERSION, error: err.message });
+    console.error("❌ /health sin conexión a la base de datos:", err.message);
+    res.status(503).json({ ok: false, db: "disconnected", version: VERSION });
   }
 });
 
@@ -133,7 +204,7 @@ app.get("/api/db-check", async (req, res) => {
     const r = await pool.query("SELECT NOW()");
     res.json({ status: "ok", time: r.rows[0] });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -142,24 +213,36 @@ app.get("/api/db-check", async (req, res) => {
 // -------------------------------------------------------------
 app.post("/api/usuarios/login", async (req, res) => {
   try {
-    const email = req.body.email.trim().toLowerCase();
-    const password = req.body.password;
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+
+    if (!email || !password) {
+      return res.status(400).json({ message: "Escribe tu correo y tu contraseña" });
+    }
+
+    const clave = claveLogin(req, email);
+    const bloqueo = minutosBloqueado(clave);
+    if (bloqueo > 0) {
+      res.set("Retry-After", String(bloqueo * 60));
+      return res.status(429).json({
+        message: `Demasiados intentos fallidos. Intenta de nuevo en ${bloqueo} minuto${bloqueo === 1 ? "" : "s"}.`
+      });
+    }
 
     const result = await pool.query(
       "SELECT id, nombre, email, rol, password FROM usuarios WHERE email = $1",
       [email]
     );
 
-    if (result.rows.length === 0) {
-      return res.status(401).json({ message: "Upss!! Credenciales incorrectas" });
-    }
-
     const user = result.rows[0];
+    const valid = user ? await bcrypt.compare(password, user.password) : false;
 
-    const valid = await bcrypt.compare(password, user.password);
     if (!valid) {
+      registrarFalloLogin(clave);
       return res.status(401).json({ message: "Upss!! Credenciales incorrectas" });
     }
+
+    fallosLogin.delete(clave);
 
     // 🟢 GENERAR TOKEN JWT
     const token = jwt.sign(
@@ -193,26 +276,51 @@ app.post("/api/usuarios/login", async (req, res) => {
 
 
 // -------------------------------------------------------------
-//                🟢      CREAR USUARIO (LIBRE)
+//   👤 VALIDAR DATOS DE USUARIO
+//   Devuelve { datos } o { error }.
 // -------------------------------------------------------------
-app.post("/api/usuarios", async (req, res) => {
-  try {
-    const nombre = req.body.nombre;
-    const email = req.body.email.trim().toLowerCase();
-    const password = req.body.password;
-    const rol = req.body.rol || "usuario";
+const ROLES_VALIDOS = ["usuario", "administrador"];
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    const hashed = await bcrypt.hash(password, 10);
+const validarUsuario = (body, { passwordObligatoria }) => {
+  const nombre = String(body?.nombre || "").trim();
+  const email = String(body?.email || "").trim().toLowerCase();
+  const password = String(body?.password || "");
+  const rol = String(body?.rol || "usuario").trim().toLowerCase();
+
+  if (!nombre) return { error: "El nombre es obligatorio" };
+  if (!EMAIL_VALIDO.test(email)) return { error: "El correo no es válido" };
+  if (!ROLES_VALIDOS.includes(rol)) return { error: "El rol no es válido" };
+  if (passwordObligatoria && !password.trim()) return { error: "La contraseña es obligatoria" };
+  if (password.trim() && password.length < 6) {
+    return { error: "La contraseña debe tener al menos 6 caracteres" };
+  }
+
+  return { datos: { nombre, email, password, rol } };
+};
+
+// -------------------------------------------------------------
+//     🔒 CREAR USUARIO (SOLO ADMINISTRADOR)
+// -------------------------------------------------------------
+app.post("/api/usuarios", auth, soloAdmin, async (req, res) => {
+  try {
+    const { datos, error } = validarUsuario(req.body, { passwordObligatoria: true });
+    if (error) return res.status(400).json({ error });
+
+    const hashed = await bcrypt.hash(datos.password, 10);
 
     await pool.query(
       "INSERT INTO usuarios (nombre, email, password, rol) VALUES ($1,$2,$3,$4)",
-      [nombre, email, hashed, rol]
+      [datos.nombre, datos.email, hashed, datos.rol]
     );
 
-    res.json({ msg: "Usuario creado" });
+    res.status(201).json({ msg: "Usuario creado" });
 
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err.code === "23505") {
+      return res.status(409).json({ error: "Ya existe un usuario con ese correo" });
+    }
+    responderError(res, err);
   }
 });
 
@@ -226,7 +334,7 @@ app.get("/api/estados", auth, async (req, res) => {
     );
     res.json(r.rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -278,11 +386,7 @@ app.get("/api/equipos", auth, async (req, res) => {
 
   } catch (err) {
   console.error("❌ ERROR SQL:", err); 
-  res.status(500).json({ 
-    error: err.message,
-    detail: err.detail,
-    hint: err.hint 
-  });
+  responderError(res, err);
 }
 });
 
@@ -408,15 +512,11 @@ app.post("/api/equipos", auth, async (req, res) => {
     // Manejo de errores comunes (duplicado de SN)
     if (err.code === "23505") {
       return res.status(409).json({
-        error: "El SN ya está registrado (constraint equipos_serial_key)"
+        error: "Ya existe un equipo con ese S/N"
       });
     }
 
-    res.status(500).json({
-      error: err.message,
-      detail: err.detail,
-      hint: err.hint
-    });
+    responderError(res, err);
   }
 });
 
@@ -486,7 +586,7 @@ app.put("/api/equipos/:id", auth, async (req, res) => {
 
   } catch (err) {
     console.error("❌ ERROR SQL AL ACTUALIZAR EQUIPO:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -519,87 +619,92 @@ app.get("/api/usuarios", auth, async (req, res) => {
     );
     res.json(result.rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
 // -------------------------------------------------------------
-//     🟢 ACTUALIZAR USUARIO (PROTEGIDO)
+//     🔒 ACTUALIZAR USUARIO (SOLO ADMINISTRADOR)
+//     Si no viene contraseña, se conserva la actual.
 // -------------------------------------------------------------
-app.put("/api/usuarios/:id", auth, async (req, res) => {
+app.put("/api/usuarios/:id", auth, soloAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
-    const { nombre, email, rol, password } = req.body;
-
-    let query = "";
-    let values = [];
-
-    // Si viene contraseña → se actualiza con hash
-    if (password && password.trim() !== "") {
-      const hashed = await bcrypt.hash(password, 10);
-
-      query = `
-        UPDATE usuarios 
-        SET nombre = $1, email = $2, rol = $3, password = $4
-        WHERE id = $5
-      `;
-      values = [nombre, email.toLowerCase(), rol, hashed, id];
-    } else {
-      // Si NO viene contraseña → no se toca la password
-      query = `
-        UPDATE usuarios 
-        SET nombre = $1, email = $2, rol = $3
-        WHERE id = $4
-      `;
-      values = [nombre, email.toLowerCase(), rol, id];
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "Usuario inválido" });
     }
 
-    await pool.query(query, values);
+    const { datos, error } = validarUsuario(req.body, { passwordObligatoria: false });
+    if (error) return res.status(400).json({ error });
+
+    // Un administrador no puede quitarse a sí mismo el rol (se quedaría sin acceso)
+    if (id === Number(req.user.id) && !esAdmin({ rol: datos.rol })) {
+      return res.status(400).json({ error: "No puedes quitarte tu propio rol de administrador" });
+    }
+
+    const cambiarPassword = datos.password.trim() !== "";
+    const result = cambiarPassword
+      ? await pool.query(
+          `UPDATE usuarios SET nombre = $1, email = $2, rol = $3, password = $4
+           WHERE id = $5 RETURNING id`,
+          [datos.nombre, datos.email, datos.rol, await bcrypt.hash(datos.password, 10), id]
+        )
+      : await pool.query(
+          `UPDATE usuarios SET nombre = $1, email = $2, rol = $3
+           WHERE id = $4 RETURNING id`,
+          [datos.nombre, datos.email, datos.rol, id]
+        );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Usuario no encontrado" });
+    }
 
     res.json({ msg: "Usuario actualizado correctamente" });
 
   } catch (err) {
-    console.error("❌ Error actualizando usuario:", err);
-    res.status(500).json({ error: err.message });
+    if (err.code === "23505") {
+      return res.status(409).json({ error: "Ya existe un usuario con ese correo" });
+    }
+    responderError(res, err);
   }
 });
 
 // -------------------------------------------------------------
-//     🟢 ELIMINAR USUARIO (PROTEGIDO)
+//     🔒 ELIMINAR USUARIO (SOLO ADMINISTRADOR)
 // -------------------------------------------------------------
-app.delete("/api/usuarios/:id", auth, async (req, res) => {
+app.delete("/api/usuarios/:id", auth, soloAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: "Usuario inválido" });
+    }
 
-    // Verificar si el usuario existe
-    const check = await pool.query(
-      "SELECT id, rol FROM usuarios WHERE id = $1",
-      [id]
-    );
+    if (id === Number(req.user.id)) {
+      return res.status(400).json({ error: "No puedes eliminar tu propio usuario" });
+    }
+
+    const check = await pool.query("SELECT id, rol FROM usuarios WHERE id = $1", [id]);
 
     if (check.rows.length === 0) {
       return res.status(404).json({ error: "Usuario no encontrado" });
     }
 
-    const user = check.rows[0];
-
     // Prohibir borrar administradores
-    if (user.rol === "administrador") {
+    if (esAdmin(check.rows[0])) {
       return res.status(403).json({ error: "No puedes eliminar un administrador" });
     }
 
-    // Eliminar
     await pool.query("DELETE FROM usuarios WHERE id = $1", [id]);
 
     res.json({ msg: "Usuario eliminado correctamente" });
 
   } catch (err) {
-    console.error("❌ ERROR SQL AL ELIMINAR:", err.message, err.detail, err.hint);
-    res.status(500).json({
-      error: err.message,
-      detail: err.detail,
-      hint: err.hint
-    });
+    if (err.code === "23503") {
+      return res.status(409).json({
+        error: "No se puede eliminar: el usuario tiene equipos asignados o registros en el historial."
+      });
+    }
+    responderError(res, err);
   }
 });
 
@@ -612,7 +717,7 @@ app.get("/api/tipos", auth, async (req, res) => {
     const r = await pool.query("SELECT id, nombre FROM tipos_de_equipos ORDER BY id ASC");
     res.json(r.rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -624,7 +729,7 @@ app.get("/api/marcas", auth, async (req, res) => {
     const r = await pool.query("SELECT id, nombre FROM marcas ORDER BY id ASC");
     res.json(r.rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -656,7 +761,7 @@ app.post("/api/marcas", auth, async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error("❌ Error creando marca:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -693,7 +798,7 @@ app.put("/api/marcas/:id", auth, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error("❌ Error actualizando marca:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -715,7 +820,7 @@ app.delete("/api/marcas/:id", auth, async (req, res) => {
     res.json({ msg: "Marca eliminada correctamente" });
   } catch (err) {
     console.error("❌ Error eliminando marca:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -741,7 +846,7 @@ app.get("/api/modelos", auth, async (req, res) => {
     res.json(r.rows);
 
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -779,7 +884,7 @@ app.post("/api/modelos", auth, async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error("❌ Error creando modelo:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -822,7 +927,7 @@ app.put("/api/modelos/:id", auth, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error("❌ Error actualizando modelo:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -844,7 +949,7 @@ app.delete("/api/modelos/:id", auth, async (req, res) => {
     res.json({ msg: "Modelo eliminado correctamente" });
   } catch (err) {
     console.error("❌ Error eliminando modelo:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -856,7 +961,7 @@ app.get("/api/departamentos", auth, async (req, res) => {
     const r = await pool.query("SELECT id, nombre FROM departamentos ORDER BY id ASC");
     res.json(r.rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -888,7 +993,7 @@ app.post("/api/departamentos", auth, async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error("❌ Error creando departamento:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -925,7 +1030,7 @@ app.put("/api/departamentos/:id", auth, async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error("❌ Error actualizando departamento:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -948,7 +1053,7 @@ app.delete("/api/departamentos/:id", auth, async (req, res) => {
     res.json({ msg: "Departamento eliminado correctamente" });
   } catch (err) {
     console.error("❌ Error eliminando departamento:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -1025,7 +1130,7 @@ app.post("/api/reparaciones", auth, async (req, res) => {
   } catch (err) {
     await client.query("ROLLBACK");
     console.error("❌ Error creando reparación:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   } finally {
     client.release();
   }
@@ -1057,7 +1162,7 @@ app.get("/api/equipos/en-proceso", auth, async (req, res) => {
     res.json(r.rows);
   } catch (err) {
     console.error("❌ Error en /equipos/en-proceso:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -1140,7 +1245,7 @@ app.put("/api/equipos/:id/cerrar", auth, async (req, res) => {
   } catch (err) {
     await client.query("ROLLBACK");
     console.error("❌ ERROR CERRANDO EQUIPO:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   } finally {
     client.release();
   }
@@ -1186,11 +1291,7 @@ app.get("/api/equipos/listos-envio", auth, async (req, res) => {
   } catch (err) {
     console.error("❌ Error en /equipos/listos-envio:", err);
 
-    res.status(500).json({
-      error: err.message,
-      detail: err.detail,
-      hint: err.hint
-    });
+    responderError(res, err);
   }
 });
 
@@ -1261,7 +1362,7 @@ app.put("/api/equipos/enviar-masivo", auth, async (req, res) => {
   } catch (err) {
     await client.query("ROLLBACK");
     console.error("❌ Error envío masivo:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   } finally {
     client.release();
   }
@@ -1341,7 +1442,7 @@ app.put("/api/equipos/:id/enviar", auth, async (req, res) => {
   } catch (err) {
     await client.query("ROLLBACK");
     console.error("❌ ERROR ENVIANDO EQUIPO:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   } finally {
     client.release();
   }
@@ -1350,6 +1451,91 @@ app.put("/api/equipos/:id/enviar", auth, async (req, res) => {
 // -------------------------------------------------------------
 //                     🟢    LISTAR ESTADOS
 // -------------------------------------------------------------
+
+// -------------------------------------------------------------
+//     📊 ESTADÍSTICAS PARA EL DASHBOARD
+// -------------------------------------------------------------
+app.get("/api/equipos/estadisticas", auth, async (req, res) => {
+  try {
+    const contarPor = (tabla, columna) => pool.query(`
+      SELECT COALESCE(x.nombre, 'Sin asignar') AS nombre, COUNT(*)::int AS total
+      FROM equipos e
+      LEFT JOIN ${tabla} x ON e.${columna} = x.id
+      GROUP BY 1
+      ORDER BY total DESC, nombre ASC
+    `);
+
+    const [estados, tipos, marcas, deptos, meses] = await Promise.all([
+      contarPor("estados", "estado_id"),
+      contarPor("tipos_de_equipos", "tipo_id"),
+      contarPor("marcas", "marca_id"),
+      contarPor("departamentos", "departamento_id"),
+      // Últimos 6 meses (hora de Colombia): entradas a reparación/mantenimiento y envíos
+      pool.query(`
+        WITH meses AS (
+          SELECT generate_series(
+            date_trunc('month', NOW() AT TIME ZONE 'America/Bogota') - INTERVAL '5 months',
+            date_trunc('month', NOW() AT TIME ZONE 'America/Bogota'),
+            INTERVAL '1 month'
+          ) AS mes
+        ),
+        h AS (
+          SELECT date_trunc('month', fecha AT TIME ZONE 'America/Bogota') AS mes,
+                 UPPER(TRANSLATE(accion, 'ÁÉÍÓÚáéíóú', 'AEIOUaeiou')) AS accion
+          FROM historial
+          WHERE fecha >= NOW() - INTERVAL '7 months'
+        )
+        SELECT TO_CHAR(m.mes, 'YYYY-MM') AS mes,
+               COUNT(h.*) FILTER (WHERE h.accion IN ('REPARACION', 'MANTENIMIENTO'))::int AS reparaciones,
+               COUNT(h.*) FILTER (WHERE h.accion = 'ENVIO FINALIZADO')::int AS envios
+        FROM meses m
+        LEFT JOIN h ON h.mes = m.mes
+        GROUP BY m.mes
+        ORDER BY m.mes
+      `),
+    ]);
+
+    res.json({
+      total: estados.rows.reduce((s, r) => s + r.total, 0),
+      porEstado: estados.rows,
+      porTipo: tipos.rows,
+      porMarca: marcas.rows,
+      porDepartamento: deptos.rows,
+      porMes: meses.rows,
+    });
+  } catch (err) {
+    responderError(res, err);
+  }
+});
+
+// -------------------------------------------------------------
+//     🔎 ¿YA EXISTE ESE SERIAL O S/N?
+//     GET /api/equipos/disponibilidad?serial=..&sn=..&excluir=<id>
+//     (excluir = el equipo que se está editando)
+// -------------------------------------------------------------
+app.get("/api/equipos/disponibilidad", auth, async (req, res) => {
+  try {
+    const serial = String(req.query.serial || "").trim();
+    const sn = String(req.query.sn || "").trim();
+    const excluir = Number(req.query.excluir) || 0;
+
+    const buscar = async (columna, valor) => {
+      if (!valor) return null;
+      const r = await pool.query(
+        `SELECT id, serial, sn FROM equipos
+         WHERE LOWER(TRIM(${columna})) = LOWER($1) AND id <> $2
+         ORDER BY id LIMIT 1`,
+        [valor, excluir]
+      );
+      return r.rows[0] || null;
+    };
+
+    const [porSerial, porSn] = await Promise.all([buscar("serial", serial), buscar("sn", sn)]);
+    res.json({ serial: porSerial, sn: porSn });
+  } catch (err) {
+    responderError(res, err);
+  }
+});
 
 app.get("/api/equipos/resumen-estados", auth, async (req, res) => {
   try {
@@ -1368,7 +1554,7 @@ app.get("/api/equipos/resumen-estados", auth, async (req, res) => {
       }))
     );
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
@@ -1403,7 +1589,7 @@ app.get("/api/historial/:equipoId", auth, async (req, res) => {
     res.json(r.rows);
   } catch (err) {
     console.error("❌ Error cargando historial:", err);
-    res.status(500).json({ error: err.message });
+    responderError(res, err);
   }
 });
 
