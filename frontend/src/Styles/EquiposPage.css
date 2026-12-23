@@ -12,7 +12,9 @@
 }
 
 .btn-crear:hover {
-  background: var(--primary);
+  background: var(--morado);
+  border-color: var(--morado);
+  color: #fff;
   transform: translateY(-2px);
 }
 
