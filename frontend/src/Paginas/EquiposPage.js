@@ -5,6 +5,7 @@ import api from "../api";
 import "../Styles/EquiposPage.css";
 import { Pencil, Trash2 } from "lucide-react";
 import HistorialModal from "../components/HistorialModal";
+import CampoConCrear from "../components/CampoConCrear";
 import { useToast } from "../components/Notificaciones";
 import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
 
@@ -164,6 +165,80 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
           console.error("❌ Error cargando listas", err);
         }
       };
+
+  /* =======================
+    ➕ CREAR MARCA / MODELO / DEPARTAMENTO SIN SALIR DEL MODAL
+    Crea la opción, la agrega a la lista y la deja seleccionada.
+    Si ya existía (409), recarga la lista y selecciona la existente.
+  ======================= */
+  const crearEnCatalogo = async ({ ruta, datos, setLista, campo, limpiar = {}, esIgual, titulo }) => {
+    const seleccionar = (item) =>
+      setNuevoEquipo((prev) => ({ ...prev, ...limpiar, [campo]: String(item.id) }));
+
+    try {
+      const res = await api.post(ruta, datos);
+      setLista((prev) => [...prev, res.data]);
+      seleccionar(res.data);
+      toast.success(`"${res.data.nombre}" quedó seleccionado.`, { titulo });
+      return true;
+    } catch (err) {
+      if (err.response?.status === 409) {
+        try {
+          const { data } = await api.get(ruta);
+          setLista(data);
+          const existente = data.find(esIgual);
+          if (existente) {
+            seleccionar(existente);
+            toast.info(`"${existente.nombre}" ya existía, así que lo seleccioné.`);
+            return true;
+          }
+        } catch {
+          // si falla la recarga se muestra el error original
+        }
+      }
+      toast.error(err.response?.data?.error || "No se pudo crear. Intenta de nuevo.");
+      return false;
+    }
+  };
+
+  const mismoNombre = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+  const crearMarca = (nombre) =>
+    crearEnCatalogo({
+      ruta: "/marcas",
+      datos: { nombre },
+      setLista: setMarcas,
+      campo: "marca_id",
+      limpiar: { modelo_id: "" },
+      esIgual: (m) => mismoNombre(m.nombre, nombre),
+      titulo: "Marca creada",
+    });
+
+  const crearModelo = (nombre) => {
+    const marcaId = Number(nuevoEquipo.marca_id);
+    return crearEnCatalogo({
+      ruta: "/modelos",
+      datos: {
+        nombre,
+        marca_id: marcaId,
+        tipo_id: nuevoEquipo.tipo_id ? Number(nuevoEquipo.tipo_id) : null,
+      },
+      setLista: setModelos,
+      campo: "modelo_id",
+      esIgual: (m) => mismoNombre(m.nombre, nombre) && Number(m.marca_id) === marcaId,
+      titulo: "Modelo creado",
+    });
+  };
+
+  const crearDepartamento = (nombre) =>
+    crearEnCatalogo({
+      ruta: "/departamentos",
+      datos: { nombre },
+      setLista: setDepartamentos,
+      campo: "departamento_id",
+      esIgual: (d) => mismoNombre(d.nombre, nombre),
+      titulo: "Departamento creado",
+    });
 
   useEffect(() => {
     cargarEquipos();
@@ -708,42 +783,56 @@ const validarFormulario = () => {
                   ))}
                 </select>
 
-                <select
-                  value={nuevoEquipo.marca_id}
-                  disabled={!nuevoEquipo.tipo_id}
-                  onChange={(e) =>
-                    setNuevoEquipo({
-                      ...nuevoEquipo,
-                      marca_id: e.target.value,
-                      modelo_id: ""
-                    })
-                  }
+                <CampoConCrear
+                  etiqueta="marca"
+                  placeholder="Nombre de la nueva marca"
+                  deshabilitado={!nuevoEquipo.tipo_id}
+                  onCrear={crearMarca}
                 >
-                  <option value="">Seleccione Marca</option>
-                  {marcas.map(m => (
-                    <option key={m.id} value={m.id}>
-                      {m.nombre}
-                      </option>
-                  ))}
-                </select>
+                  <select
+                    value={nuevoEquipo.marca_id}
+                    disabled={!nuevoEquipo.tipo_id}
+                    onChange={(e) =>
+                      setNuevoEquipo({
+                        ...nuevoEquipo,
+                        marca_id: e.target.value,
+                        modelo_id: ""
+                      })
+                    }
+                  >
+                    <option value="">Seleccione Marca</option>
+                    {marcas.map(m => (
+                      <option key={m.id} value={m.id}>
+                        {m.nombre}
+                        </option>
+                    ))}
+                  </select>
+                </CampoConCrear>
               </div>
 
               <div className="form-row">
-                <select
-                  value={nuevoEquipo.modelo_id}
-                  disabled={!nuevoEquipo.marca_id}
-                  onChange={(e) =>
-                    setNuevoEquipo({
-                      ...nuevoEquipo,
-                      modelo_id: e.target.value
-                    })
-                  }
+                <CampoConCrear
+                  etiqueta="modelo"
+                  placeholder="Nombre del nuevo modelo"
+                  deshabilitado={!nuevoEquipo.marca_id}
+                  onCrear={crearModelo}
                 >
-                  <option value="">Seleccione Modelo</option>
-                  {modelosFiltrados.map(mo => (
-                    <option key={mo.id} value={mo.id}>{mo.nombre}</option>
-                  ))}
-                </select>
+                  <select
+                    value={nuevoEquipo.modelo_id}
+                    disabled={!nuevoEquipo.marca_id}
+                    onChange={(e) =>
+                      setNuevoEquipo({
+                        ...nuevoEquipo,
+                        modelo_id: e.target.value
+                      })
+                    }
+                  >
+                    <option value="">Seleccione Modelo</option>
+                    {modelosFiltrados.map(mo => (
+                      <option key={mo.id} value={mo.id}>{mo.nombre}</option>
+                    ))}
+                  </select>
+                </CampoConCrear>
 
                 <input
                   type="text"
@@ -786,15 +875,21 @@ const validarFormulario = () => {
                   ))}
                 </select>
 
-                <select
-                  value={nuevoEquipo.departamento_id || ""}
-                  onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, departamento_id: e.target.value })}
+                <CampoConCrear
+                  etiqueta="departamento"
+                  placeholder="Nombre del nuevo departamento"
+                  onCrear={crearDepartamento}
                 >
-                  <option value="">Seleccione Departamento</option>
-                  {departamentos.map(d => (
-                    <option key={d.id} value={d.id}>{d.nombre}</option>
-                  ))}
-                </select>
+                  <select
+                    value={nuevoEquipo.departamento_id || ""}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, departamento_id: e.target.value })}
+                  >
+                    <option value="">Seleccione Departamento</option>
+                    {departamentos.map(d => (
+                      <option key={d.id} value={d.id}>{d.nombre}</option>
+                    ))}
+                  </select>
+                </CampoConCrear>
               </div>
 
               <div className="form-row full">

@@ -1,0 +1,50 @@
+/* Select con botón "+" para crear la opción sin salir del modal */
+.campo-crear {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.campo-crear > select,
+.campo-crear > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.campo-crear-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--morado);
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.campo-crear-btn:hover:not(:disabled) {
+  background: var(--morado);
+  border-color: var(--morado);
+  color: #fff;
+}
+
+.campo-crear-btn.ok:not(:disabled) {
+  background: var(--morado);
+  border-color: var(--morado);
+  color: #fff;
+}
+
+.campo-crear-btn.ok:hover:not(:disabled) {
+  background: var(--morado-oscuro);
+  border-color: var(--morado-oscuro);
+}
+
+.campo-crear-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
