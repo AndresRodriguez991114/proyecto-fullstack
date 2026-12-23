@@ -1,0 +1,194 @@
+/* ===== Modal: importar equipos desde Excel ===== */
+.equipos-modal.importar-modal {
+  width: min(94%, 640px);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.importar-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.importar-cabecera h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.importar-cerrar {
+  display: inline-flex;
+  padding: 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.importar-cerrar:hover:not(:disabled) {
+  background: var(--btn-hover);
+}
+
+.importar-pasos {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.importar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--morado);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.importar-link:hover {
+  text-decoration: underline;
+}
+
+.importar-zona {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  border: 2px dashed var(--input-border);
+  border-radius: 12px;
+  background: var(--input-bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.importar-zona:hover:not(:disabled) {
+  border-color: var(--morado);
+  background: rgba(143, 85, 255, 0.08);
+}
+
+.importar-zona:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.importar-resumen {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.importar-cifras {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.importar-cifras > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+}
+
+.importar-cifras strong {
+  font-size: 22px;
+}
+
+.importar-cifras span {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.importar-cifras .ok strong {
+  color: #16a34a;
+}
+
+.importar-cifras .mal strong {
+  color: #dc2626;
+}
+
+.importar-nota,
+.importar-errores-titulo {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.importar-nota {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(143, 85, 255, 0.1);
+}
+
+.importar-nota svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--morado);
+}
+
+.importar-errores {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: rgba(220, 38, 38, 0.07);
+}
+
+.importar-errores-titulo svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #dc2626;
+}
+
+.importar-errores ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.importar-vista {
+  overflow-x: auto;
+}
+
+.importar-vista table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.importar-vista th,
+.importar-vista td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--card-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.importar-mas {
+  margin: 6px 0 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.equipos-btn-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { cerrarSesion, marcarSesionVencida } from "./auth/sesion";
 
 const getDefaultApiUrl = () => {
   if (typeof window === "undefined") return "http://localhost:4000/api";
@@ -40,10 +41,11 @@ api.interceptors.response.use(
       error.response?.status === 401 &&
       originalRequest?.url !== "/usuarios/login"
     ) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      // Solo si había sesión: el login mostrará "tu sesión venció"
+      if (localStorage.getItem("token")) marcarSesionVencida();
+      cerrarSesion();
 
-      if (typeof window !== "undefined") {
+      if (typeof window !== "undefined" && window.location.pathname !== "/") {
         window.location.href = "/";
       }
     }

@@ -30,6 +30,40 @@ export const cerrarSesion = () => {
   localStorage.removeItem("user");
 };
 
+// Milisegundos que le quedan al token (Infinity si no vence o no se puede leer)
+export const msParaVencer = (token) => {
+  try {
+    const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const { exp } = JSON.parse(atob(base64));
+    return typeof exp === "number" ? exp * 1000 - Date.now() : Infinity;
+  } catch {
+    return Infinity;
+  }
+};
+
+/* Aviso de "tu sesión venció" para mostrar en el login.
+   Se guarda en sessionStorage porque se cruza una recarga de página. */
+const AVISO_VENCIDA = "sesionVencida";
+
+export const marcarSesionVencida = () => {
+  try {
+    sessionStorage.setItem(AVISO_VENCIDA, "1");
+  } catch {
+    // sin sessionStorage (modo privado estricto): no se muestra el aviso
+  }
+};
+
+// Devuelve true una sola vez si la sesión se cerró por vencimiento
+export const tomarAvisoSesionVencida = () => {
+  try {
+    const hay = sessionStorage.getItem(AVISO_VENCIDA) === "1";
+    sessionStorage.removeItem(AVISO_VENCIDA);
+    return hay;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Devuelve { user, admin } si hay una sesión válida, o null si no hay
  * sesión, faltan datos o el token ya venció (en ese caso la limpia).
@@ -48,8 +82,14 @@ export const obtenerSesion = () => {
     return null;
   }
 
-  if (!user || tokenVencido(token)) {
+  if (!user) {
     cerrarSesion();
+    return null;
+  }
+
+  if (tokenVencido(token)) {
+    cerrarSesion();
+    marcarSesionVencida();
     return null;
   }
 

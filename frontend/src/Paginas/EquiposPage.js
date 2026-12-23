@@ -6,6 +6,7 @@ import "../Styles/EquiposPage.css";
 import { Pencil, Trash2 } from "lucide-react";
 import HistorialModal from "../components/HistorialModal";
 import CampoConCrear from "../components/CampoConCrear";
+import ImportarEquiposModal from "../components/ImportarEquiposModal";
 import { useToast } from "../components/Notificaciones";
 import { EstadoBadge, FilasCargando, FilaVacia } from "../components/UIComun";
 
@@ -37,20 +38,31 @@ const EquiposPage = () => {
     estado: ""
   });
 
+  // Volver a la página 1 cada vez que cambia la búsqueda o un filtro
+  useEffect(() => {
+    setPaginaActual(1);
+  }, [filtros]);
+
+  const [mostrarImportar, setMostrarImportar] = useState(false);
+
+/* 🔎 Búsqueda: sin importar tildes ni mayúsculas; con varias palabras
+   ("lenovo sistemas") el equipo debe coincidir con todas. */
+const sinTildes = (t) =>
+  String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+const terminosBusqueda = sinTildes(filtros.search).split(/\s+/).filter(Boolean);
+
+const textoDeEquipo = (e) =>
+  sinTildes(
+    [e.serial, e.sn, e.tipo, e.marca, e.modelo, e.departamento, e.estado,
+     e.usuario_nombre, e.usuario_email, e.proveedor, e.observaciones].join(" ")
+  );
+
 const equiposFiltrados = equipos.filter(e => {
 
-  const textoBusqueda = filtros.search.toLowerCase();
-
   const coincideBusqueda =
-    !textoBusqueda ||
-    e.serial?.toLowerCase().includes(textoBusqueda) ||
-    e.sn?.toLowerCase().includes(textoBusqueda) ||
-    e.tipo?.toLowerCase().includes(textoBusqueda) ||
-    e.marca?.toLowerCase().includes(textoBusqueda) ||
-    e.modelo?.toLowerCase().includes(textoBusqueda) ||
-    e.departamento?.toLowerCase().includes(textoBusqueda) ||
-    e.estado?.toLowerCase().includes(textoBusqueda) ||
-    e.usuario_nombre?.toLowerCase().includes(textoBusqueda);
+    terminosBusqueda.length === 0 ||
+    terminosBusqueda.every((t) => textoDeEquipo(e).includes(t));
 
   return (
     coincideBusqueda &&
@@ -128,18 +140,57 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
     const modelosFiltrados = modelos.filter(
     modelo => modelo.marca_id === Number(nuevoEquipo.marca_id));
 
+  /* =======================
+    🔎 ¿YA EXISTE ESE SERIAL O S/N?
+    Se consulta al servidor cuando se deja de escribir (400 ms).
+    S/N repetido → no deja guardar. Serial repetido → solo avisa.
+  ======================= */
+  const [duplicados, setDuplicados] = useState({ serial: null, sn: null });
+
+  useEffect(() => {
+    const serial = nuevoEquipo.serial.trim();
+    const sn = nuevoEquipo.sn.trim();
+    if (!showModal || (!serial && !sn)) {
+      setDuplicados({ serial: null, sn: null });
+      return;
+    }
+
+    let vigente = true;
+    const id = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ serial, sn, excluir: equipoEditando?.id || "" });
+        const { data } = await api.get(`/equipos/disponibilidad?${params}`);
+        if (vigente) setDuplicados({ serial: data.serial, sn: data.sn });
+      } catch {
+        // si falla la consulta, el servidor igual valida al guardar
+      }
+    }, 400);
+
+    return () => {
+      vigente = false;
+      clearTimeout(id);
+    };
+  }, [showModal, nuevoEquipo.serial, nuevoEquipo.sn, equipoEditando]);
+
+  // Solo cuenta si la respuesta corresponde a lo que está escrito ahora
+  const igual = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  const snRepetido = duplicados.sn && igual(duplicados.sn.sn, nuevoEquipo.sn) ? duplicados.sn : null;
+  const serialRepetido =
+    duplicados.serial && igual(duplicados.serial.serial, nuevoEquipo.serial) ? duplicados.serial : null;
+
     const cargarEquipos = useCallback(async () => {
       try {
         setLoading(true);
-        const params = new URLSearchParams(filtros).toString();
-        const res = await api.get(`/equipos?${params}`);
+        // El filtrado se hace en el navegador: no hace falta volver a
+        // pedir la lista en cada tecla de la búsqueda
+        const res = await api.get("/equipos");
         setEquipos(res.data);
       } catch (err) {
         console.error("Error cargando equipos", err);
       } finally {
         setLoading(false);
       }
-    }, [filtros]);
+    }, []);
 
       /* =======================
         📦 CARGAR LISTAS
@@ -248,7 +299,7 @@ const estadosFiltro = obtenerOpciones(equipos, "estado");
     const limpiarFiltros = () => {
       setFiltros({
         search: "",
-        usuario_asignado: "",
+        usuario_nombre: "",
         departamento: "",
         tipo: "",
         marca: "",
@@ -449,6 +500,11 @@ const validarFormulario = () => {
     return false;
   }
 
+  if (snRepetido) {
+    setFormError(`Ya existe un equipo con el S/N ${snRepetido.sn} (ID ${snRepetido.id})`);
+    return false;
+  }
+
   if (!nuevoEquipo.estado_id) {
     setFormError("Debe seleccionar un estado");
     return false;
@@ -475,9 +531,15 @@ const validarFormulario = () => {
         <div className="btn-wrap">
           <button
             className="btn-crear"
-            onClick={() => { console.log("CLICK: Registrar Equipo"); setShowModal(true); }}
+            onClick={() => setShowModal(true)}
           >
             + Registrar Equipo
+          </button>
+          <button
+            className="btn-crear btn-importar"
+            onClick={() => setMostrarImportar(true)}
+          >
+            Importar Excel
           </button>
         </div>
 
@@ -485,14 +547,22 @@ const validarFormulario = () => {
           
           {/* IZQUIERDA */}
           <div className="toolbar-left">
-            <input
-              type="text"
-              placeholder="Buscar equipo"
-              value={filtros.search}
-              onChange={(e) =>
-                setFiltros({ ...filtros, search: e.target.value })
-              }
-            />
+            <div className="buscador-equipos">
+              <input
+                type="search"
+                placeholder="Buscar por serial, S/N, modelo, usuario…"
+                aria-label="Buscar equipos"
+                value={filtros.search}
+                onChange={(e) =>
+                  setFiltros({ ...filtros, search: e.target.value })
+                }
+              />
+              {filtros.search && (
+                <span className="buscador-resultados">
+                  {equiposFiltrados.length} resultado{equiposFiltrados.length === 1 ? "" : "s"}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* DERECHA */}
@@ -665,7 +735,7 @@ const validarFormulario = () => {
                           className="btn-small btn-view"
                           title="Ver Detalle"
                           aria-label="Ver detalle del equipo"
-                          onClick={() => { console.log("CLICK: Ver detalle", e.id); abrirDetalle(e); }}
+                          onClick={() => abrirDetalle(e)}
                         >
                           <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                             <path d="M10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/>
@@ -750,19 +820,37 @@ const validarFormulario = () => {
               <h2>Registrar Equipo</h2>
 
               <div className="form-row">
-                <input
-                  type="text"
-                  placeholder="Serial"
-                  value={nuevoEquipo.serial}
-                  onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, serial: e.target.value })}
-                />
+                <div className="campo-con-aviso">
+                  <input
+                    type="text"
+                    placeholder="Serial"
+                    value={nuevoEquipo.serial}
+                    aria-invalid={Boolean(serialRepetido)}
+                    className={serialRepetido ? "campo-aviso" : ""}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, serial: e.target.value })}
+                  />
+                  {serialRepetido && (
+                    <small className="aviso-campo aviso">
+                      Otro equipo (ID {serialRepetido.id}) ya usa este serial
+                    </small>
+                  )}
+                </div>
 
-                <input
-                  type="text"
-                  placeholder="S/N"
-                  value={nuevoEquipo.sn}
-                  onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, sn: e.target.value })}
-                />
+                <div className="campo-con-aviso">
+                  <input
+                    type="text"
+                    placeholder="S/N"
+                    value={nuevoEquipo.sn}
+                    aria-invalid={Boolean(snRepetido)}
+                    className={snRepetido ? "campo-error" : ""}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, sn: e.target.value })}
+                  />
+                  {snRepetido && (
+                    <small className="aviso-campo error">
+                      Este S/N ya está registrado (ID {snRepetido.id})
+                    </small>
+                  )}
+                </div>
               </div>
 
               <div className="form-row">
@@ -980,6 +1068,16 @@ const validarFormulario = () => {
 
         {equipoHistorial && (
           <HistorialModal equipo={equipoHistorial} onClose={cerrarHistorial} />
+        )}
+
+        {mostrarImportar && (
+          <ImportarEquiposModal
+            onCerrar={() => setMostrarImportar(false)}
+            onImportado={() => {
+              cargarEquipos();
+              fetchListas();
+            }}
+          />
         )}
 
         {showDeleteModal && (

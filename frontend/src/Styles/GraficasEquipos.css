@@ -1,0 +1,257 @@
+/* ===== Gráficas del dashboard ===== */
+.graficas-equipos {
+  /* Colores de las series (validados para modo claro y oscuro) */
+  --serie-unica: #8f55ff;
+  --serie-1: #257de0;
+  --serie-2: #f47230;
+  --graf-pista: rgba(0, 0, 0, 0.06);
+  --graf-texto-2: rgba(0, 0, 0, 0.6);
+  margin: 10px 0 35px;
+}
+
+[data-theme="dark"] .graficas-equipos {
+  --serie-unica: #9a6bff;
+  --serie-1: #338ced;
+  --serie-2: #e76624;
+  --graf-pista: rgba(255, 255, 255, 0.07);
+  --graf-texto-2: rgba(255, 255, 255, 0.62);
+}
+
+.graficas-equipos > h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.graf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.graf-card {
+  position: relative;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 18px;
+  color: var(--text);
+  min-width: 0;
+}
+
+.graf-card h3 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.graf-ancha {
+  grid-column: 1 / -1;
+}
+
+.graf-vacio {
+  margin: 0;
+  color: var(--graf-texto-2);
+  font-size: 14px;
+}
+
+.graf-cargando {
+  min-height: 190px;
+  background: linear-gradient(90deg, var(--card-bg) 0%, var(--graf-pista) 50%, var(--card-bg) 100%);
+  background-size: 200% 100%;
+  animation: grafBrillo 1.4s ease-in-out infinite;
+}
+
+@keyframes grafBrillo {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+/* --- Barras horizontales --- */
+.graf-barras {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.graf-fila {
+  display: grid;
+  grid-template-columns: minmax(80px, 36%) 1fr 34px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: default;
+  outline: none;
+}
+
+.graf-fila:hover,
+.graf-fila:focus-visible {
+  background: var(--graf-pista);
+}
+
+.graf-etiqueta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graf-pista {
+  display: block;
+  height: 12px;
+}
+
+.graf-barra {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  background: var(--serie-unica);
+  /* esquinas redondeadas solo en el extremo del dato */
+  border-radius: 0 4px 4px 0;
+  transition: width 0.5s ease;
+}
+
+.graf-valor {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* --- Columnas por mes --- */
+.graf-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin-bottom: 14px;
+}
+
+.graf-cabecera h3 {
+  margin: 0;
+}
+
+.graf-leyenda {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  color: var(--graf-texto-2);
+}
+
+.graf-leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.graf-muestra {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.serie-1 { background: var(--serie-1); }
+.serie-2 { background: var(--serie-2); }
+
+.graf-columnas {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  height: 220px;
+}
+
+.graf-mes {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 8px;
+  outline: none;
+}
+
+.graf-mes:hover,
+.graf-mes:focus-visible {
+  background: var(--graf-pista);
+}
+
+.graf-par {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.graf-col-envoltura {
+  flex: 0 1 22px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.graf-col-valor {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--graf-texto-2);
+  margin-bottom: 3px;
+}
+
+.graf-col {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.5s ease;
+}
+
+.graf-mes-nombre {
+  text-align: center;
+  font-size: 12px;
+  color: var(--graf-texto-2);
+  padding: 6px 0 4px;
+}
+
+/* --- Tooltip --- */
+.graf-tooltip {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, calc(-100% - 12px));
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.graf-tip-fila {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graf-barra,
+  .graf-col,
+  .graf-cargando {
+    transition: none;
+    animation: none;
+  }
+}

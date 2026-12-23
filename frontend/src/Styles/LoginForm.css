@@ -169,3 +169,27 @@
   margin-top: 25px;
   opacity: 0.7;
 }
+
+/* Mensajes bajo el botón de ingresar */
+.server-error,
+.server-aviso {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.server-error {
+  /* la tarjeta es de vidrio sobre una foto: texto blanco y fondo con color */
+  background: rgba(200, 30, 50, 0.72);
+  border: 1px solid rgba(255, 140, 150, 0.6);
+  color: #fff;
+}
+
+.server-aviso {
+  background: rgba(94, 47, 184, 0.5);
+  border: 1px solid rgba(190, 160, 255, 0.6);
+  color: #fff;
+}

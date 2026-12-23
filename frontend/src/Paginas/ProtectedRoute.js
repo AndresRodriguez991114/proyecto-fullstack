@@ -1,6 +1,36 @@
-import React from "react";
-import { Navigate, useLocation } from "react-router-dom";
-import { obtenerSesion, rutaInicio } from "../auth/sesion";
+import React, { useEffect } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import {
+  obtenerSesion,
+  rutaInicio,
+  cerrarSesion,
+  marcarSesionVencida,
+  msParaVencer,
+} from "../auth/sesion";
+
+// El máximo de setTimeout es ~24,8 días; más allá se dispara al instante
+const MAX_TIMEOUT = 2 ** 31 - 1;
+
+/* Cierra la sesión justo cuando vence el token (aunque el usuario no
+   haga nada) y lo lleva al login con el aviso de sesión vencida. */
+const useCierreAlVencer = (activa) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (!activa) return;
+    const restante = msParaVencer(localStorage.getItem("token") || "");
+    if (!Number.isFinite(restante) || restante > MAX_TIMEOUT) return;
+
+    const id = setTimeout(() => {
+      cerrarSesion();
+      marcarSesionVencida();
+      navigate("/", { replace: true, state: { from: location.pathname } });
+    }, Math.max(restante, 0));
+
+    return () => clearTimeout(id);
+  }, [activa, navigate, location.pathname]);
+};
 
 /**
  * Protege una ruta:
@@ -11,6 +41,7 @@ import { obtenerSesion, rutaInicio } from "../auth/sesion";
 const ProtectedRoute = ({ children, soloAdmin = false }) => {
   const location = useLocation();
   const sesion = obtenerSesion();
+  useCierreAlVencer(Boolean(sesion));
 
   if (!sesion) {
     return <Navigate to="/" replace state={{ from: location.pathname }} />;

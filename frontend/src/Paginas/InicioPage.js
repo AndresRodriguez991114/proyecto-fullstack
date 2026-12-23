@@ -3,7 +3,8 @@ import { useNavigate } from "react-router-dom";
 import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
 import "../Styles/InicioPage.css";
-import api from "../api"; 
+import api from "../api";
+import GraficasEquipos from "../components/GraficasEquipos";
 
 const InicioPage = () => {
   const navigate = useNavigate();
@@ -119,6 +120,9 @@ useEffect(() => {
             </div>
           </div>
         </section>
+
+        {/* GRÁFICAS */}
+        <GraficasEquipos />
 
         <footer className="admin-legal">
           © 2025 Cloud + Inventory. Todos los derechos reservados.

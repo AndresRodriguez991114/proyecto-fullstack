@@ -469,3 +469,67 @@
 .tabla-equipos td.col-acciones .btn-small:last-child {
   margin-right: 0;
 }
+
+/* ===== Botones Registrar / Importar ===== */
+.btn-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ===== Buscador ===== */
+.buscador-equipos {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toolbar-left .buscador-equipos input {
+  width: 320px;
+  max-width: 100%;
+}
+
+.buscador-resultados {
+  font-size: 13px;
+  color: var(--text-muted, var(--text));
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+/* ===== Aviso de serial / S/N repetido en el modal ===== */
+.campo-con-aviso {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.equipos-modal input.campo-error {
+  border-color: #dc2626;
+}
+
+.equipos-modal input.campo-aviso {
+  border-color: #d97706;
+}
+
+.aviso-campo {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.aviso-campo.error {
+  color: #dc2626;
+}
+
+.aviso-campo.aviso {
+  color: #b45309;
+}
+
+[data-theme="dark"] .aviso-campo.error {
+  color: #f87171;
+}
+
+[data-theme="dark"] .aviso-campo.aviso {
+  color: #fbbf24;
+}

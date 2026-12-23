@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import api from "../api";
-import { esAdmin, rutaInicio, RUTAS_ADMIN } from "../auth/sesion";
+import { esAdmin, rutaInicio, RUTAS_ADMIN, tomarAvisoSesionVencida } from "../auth/sesion";
 import "../Styles/LoginForm.css";
 import { FaEye, FaEyeSlash, FaEnvelope } from "react-icons/fa";
 import Logo from "../images/Logo.webp";
@@ -21,6 +21,14 @@ const LoginForm = () => {
 
   const [rememberMe, setRememberMe] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [aviso, setAviso] = useState("");
+
+  // Si llegó aquí porque la sesión venció, se lo decimos
+  useEffect(() => {
+    if (tomarAvisoSesionVencida()) {
+      setAviso("Tu sesión venció. Inicia sesión de nuevo para continuar.");
+    }
+  }, []);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
     // 👁 estado para mostrar/ocultar contraseña
@@ -51,6 +59,7 @@ const LoginForm = () => {
   // -------------------------------
   const onSubmit = async (formData) => {
     setErrorMessage("");
+    setAviso("");
     setIsSubmitting(true);
 
     // Normalizar email antes de enviar (nuevo)
@@ -105,8 +114,11 @@ const LoginForm = () => {
         setErrorMessage(error.response.data?.message || "Upss!! Credenciales incorrectas");
       } else if (error.response) {
         // El servidor respondió, pero con un error interno (p. ej. 500)
+        // 429 = demasiados intentos; 400 = datos incompletos
         setErrorMessage(
-          error.response.data?.error || "El servidor tuvo un problema. Intenta de nuevo en unos minutos."
+          error.response.data?.message ||
+            error.response.data?.error ||
+            "El servidor tuvo un problema. Intenta de nuevo en unos minutos."
         );
       } else {
         // Sin respuesta: servidor apagado, sin internet o tiempo agotado
@@ -195,7 +207,10 @@ const LoginForm = () => {
             )}
           </button>
 
-          {errorMessage && <p className="server-error">{errorMessage}</p>}
+          {aviso && !errorMessage && (
+            <p className="server-aviso" role="status">{aviso}</p>
+          )}
+          {errorMessage && <p className="server-error" role="alert">{errorMessage}</p>}
         </form>
 
         <p className="legal-text">© 2025 Cloud + Inventory. Todos los derechos reservados.</p>
