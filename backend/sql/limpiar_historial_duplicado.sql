@@ -3,8 +3,8 @@
 -- (causados por hacer clic varias veces en "Enviar" / "Finalizar")
 --
 -- Se considera duplicado un registro que tiene el mismo equipo,
--- usuario, acción y estado final que otro registro anterior,
--- creado menos de 2 minutos después. Se conserva el primero.
+-- usuario, acción y estado final que otro registro (de id menor)
+-- con menos de 2 minutos de diferencia. Se conserva el primero.
 --
 -- USO: ejecútalo en tu base de datos (pgAdmin / psql / panel de Render).
 --   1) Ejecuta primero el PASO 1 para VER qué se borraría.
@@ -22,7 +22,7 @@ WHERE EXISTS (
     AND o.accion = h.accion
     AND o.estado_final_id IS NOT DISTINCT FROM h.estado_final_id
     AND o.id < h.id
-    AND h.fecha - o.fecha BETWEEN INTERVAL '0 seconds' AND INTERVAL '2 minutes'
+    AND o.fecha BETWEEN h.fecha - INTERVAL '2 minutes' AND h.fecha + INTERVAL '2 minutes'
 )
 ORDER BY h.equipo_id, h.fecha;
 
@@ -37,6 +37,6 @@ ORDER BY h.equipo_id, h.fecha;
 --     AND o.accion = h.accion
 --     AND o.estado_final_id IS NOT DISTINCT FROM h.estado_final_id
 --     AND o.id < h.id
---     AND h.fecha - o.fecha BETWEEN INTERVAL '0 seconds' AND INTERVAL '2 minutes'
+--     AND o.fecha BETWEEN h.fecha - INTERVAL '2 minutes' AND h.fecha + INTERVAL '2 minutes'
 -- );
 -- COMMIT;
