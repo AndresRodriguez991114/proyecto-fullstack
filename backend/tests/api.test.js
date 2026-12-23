@@ -1,0 +1,311 @@
+// Pruebas de la API con una base en memoria. Ejecutar: npm test (dentro de backend/)
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
+
+process.env.JWT_SECRET = "secreto-solo-para-pruebas";
+
+const { crearApp } = await import("../app.js");
+const { crearBaseDePrueba, CLAVE } = await import("./baseDePrueba.js");
+
+let servidor;
+let URL_API;
+let pool;
+let adm;
+let ana;
+
+const pedir = async (metodo, ruta, { token, body, headers = {} } = {}) => {
+  const r = await fetch(URL_API + ruta, {
+    method: metodo,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+  const tipo = r.headers.get("content-type") || "";
+  const datos = tipo.includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer());
+  return { status: r.status, datos, headers: r.headers };
+};
+
+const login = (email, password = CLAVE) => pedir("POST", "/api/usuarios/login", { body: { email, password } });
+
+const historialDe = async (equipoId) => (await pedir("GET", `/api/historial/${equipoId}`, { token: ana })).datos;
+
+before(async () => {
+  ({ pool } = crearBaseDePrueba());
+  const app = crearApp({ pool });
+  await new Promise((r) => {
+    servidor = app.listen(0, r);
+  });
+  URL_API = `http://127.0.0.1:${servidor.address().port}`;
+  adm = (await login("admin@x.com")).datos.token;
+  ana = (await login("ana@x.com")).datos.token;
+});
+
+after(() => servidor?.close());
+
+/* ---------------- Sistema ---------------- */
+
+test("health responde y trae encabezados de seguridad", async () => {
+  const r = await pedir("GET", "/health");
+  assert.equal(r.status, 200);
+  assert.equal(r.datos.ok, true);
+  assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(r.headers.get("x-powered-by"), null);
+});
+
+test("ruta inexistente → 404 en JSON", async () => {
+  const r = await pedir("GET", "/api/no-existe", { token: ana });
+  assert.equal(r.status, 404);
+  assert.ok(r.datos.error);
+});
+
+test("JSON mal formado → 400 sin detalles internos", async () => {
+  const r = await pedir("POST", "/api/usuarios/login", { body: "{malo" });
+  assert.equal(r.status, 400);
+});
+
+test("CORS: permite el frontend de producción y rechaza otros sitios", async () => {
+  const ok = await pedir("GET", "/health", { headers: { Origin: "https://inventorycloud.vercel.app" } });
+  assert.equal(ok.headers.get("access-control-allow-origin"), "https://inventorycloud.vercel.app");
+
+  const preview = await pedir("GET", "/health", { headers: { Origin: "https://inventorycloud-git-main-equipo.vercel.app" } });
+  assert.ok(preview.headers.get("access-control-allow-origin"));
+
+  for (const ajeno of ["https://otro-sitio.vercel.app", "https://inventory-cloud.vercel.app", "https://malo.com"]) {
+    const r = await pedir("GET", "/health", { headers: { Origin: ajeno } });
+    assert.equal(r.headers.get("access-control-allow-origin"), null, ajeno);
+  }
+});
+
+/* ---------------- Login y usuarios ---------------- */
+
+test("login sin datos → 400", async () => {
+  assert.equal((await pedir("POST", "/api/usuarios/login", { body: {} })).status, 400);
+});
+
+test("crear usuario sin sesión → 401", async () => {
+  const r = await pedir("POST", "/api/usuarios", {
+    body: { nombre: "X", email: "x@x.com", password: "123456", rol: "administrador" },
+  });
+  assert.equal(r.status, 401);
+});
+
+test("un usuario normal no administra usuarios → 403", async () => {
+  const cuerpo = { nombre: "X", email: "x@x.com", password: "123456", rol: "administrador" };
+  assert.equal((await pedir("POST", "/api/usuarios", { token: ana, body: cuerpo })).status, 403);
+  assert.equal((await pedir("PUT", "/api/usuarios/2", { token: ana, body: { ...cuerpo, email: "ana@x.com" } })).status, 403);
+  assert.equal((await pedir("DELETE", "/api/usuarios/1", { token: ana })).status, 403);
+});
+
+test("el admin crea, valida, edita y borra usuarios", async () => {
+  let r = await pedir("POST", "/api/usuarios", {
+    token: adm, body: { nombre: "Nuevo", email: "nuevo@x.com", password: "123456", rol: "usuario" },
+  });
+  assert.equal(r.status, 201);
+
+  r = await pedir("POST", "/api/usuarios", { token: adm, body: { nombre: "Otro", email: "NUEVO@x.com", password: "123456" } });
+  assert.equal(r.status, 409);
+  r = await pedir("POST", "/api/usuarios", { token: adm, body: { nombre: "Otro", email: "o@x.com", password: "123456", rol: "jefe" } });
+  assert.equal(r.status, 400);
+  r = await pedir("POST", "/api/usuarios", { token: adm, body: { nombre: "Otro", email: "o@x.com", password: "123" } });
+  assert.equal(r.status, 400);
+
+  r = await pedir("PUT", "/api/usuarios/1", { token: adm, body: { nombre: "Admin", email: "admin@x.com", rol: "usuario" } });
+  assert.equal(r.status, 400, "no puede quitarse su propio rol");
+  assert.equal((await pedir("DELETE", "/api/usuarios/1", { token: adm })).status, 400, "no puede borrarse a sí mismo");
+
+  const usuarios = (await pedir("GET", "/api/usuarios", { token: adm })).datos;
+  const nuevo = usuarios.find((u) => u.email === "nuevo@x.com");
+  assert.equal((await pedir("DELETE", `/api/usuarios/${nuevo.id}`, { token: adm })).status, 200);
+});
+
+test("cambiar mi contraseña", async () => {
+  await pedir("POST", "/api/usuarios", {
+    token: adm, body: { nombre: "Pepe", email: "pepe@x.com", password: "inicial1", rol: "usuario" },
+  });
+  const pepe = (await login("pepe@x.com", "inicial1")).datos.token;
+
+  let r = await pedir("PUT", "/api/usuarios/me/password", { token: pepe, body: { actual: "mala", nueva: "nueva123" } });
+  assert.equal(r.status, 400);
+  r = await pedir("PUT", "/api/usuarios/me/password", { token: pepe, body: { actual: "inicial1", nueva: "123" } });
+  assert.equal(r.status, 400);
+  r = await pedir("PUT", "/api/usuarios/me/password", { body: { actual: "inicial1", nueva: "nueva123" } });
+  assert.equal(r.status, 401);
+  r = await pedir("PUT", "/api/usuarios/me/password", { token: pepe, body: { actual: "inicial1", nueva: "nueva123" } });
+  assert.equal(r.status, 200);
+
+  assert.equal((await login("pepe@x.com", "inicial1")).status, 401);
+  assert.equal((await login("pepe@x.com", "nueva123")).status, 200);
+});
+
+/* ---------------- Equipos ---------------- */
+
+test("envío masivo funciona (no se confunde con /api/equipos/:id)", async () => {
+  const r = await pedir("PUT", "/api/equipos/enviar-masivo", { token: ana, body: { ids: [3, 4], comentario: "Lote 1" } });
+  assert.equal(r.status, 200, JSON.stringify(r.datos));
+  const equipos = (await pedir("GET", "/api/equipos", { token: ana })).datos;
+  assert.equal(equipos.find((e) => e.id === 3).estado, "Activo");
+  assert.equal(equipos.find((e) => e.id === 4).estado, "Activo");
+});
+
+test("crear equipo deja historial; S/N repetido → 409", async () => {
+  let r = await pedir("POST", "/api/equipos", {
+    token: ana, body: { serial: "N1", sn: "SN-NUEVO", estado_id: 1, tipo_id: 1, marca_id: 2, modelo_id: 1, departamento_id: 1 },
+  });
+  assert.equal(r.status, 200);
+  const id = r.datos.equipo.id;
+  const h = await historialDe(id);
+  assert.equal(h.length, 1);
+  assert.equal(h[0].accion, "EQUIPO REGISTRADO");
+  assert.equal(h[0].usuario, "Ana");
+
+  r = await pedir("POST", "/api/equipos", { token: ana, body: { serial: "N2", sn: "SN-NUEVO", estado_id: 1 } });
+  assert.equal(r.status, 409);
+  assert.match(r.datos.error, /S\/N/);
+});
+
+test("editar equipo registra qué cambió y junta ediciones seguidas", async () => {
+  const base = { serial: "K100", sn: "SN-001", estado_id: 1, tipo_id: 1, marca_id: 2, modelo_id: 1, departamento_id: 1 };
+
+  let r = await pedir("PUT", "/api/equipos/1", { token: ana, body: { ...base, departamento_id: 2 } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.datos.cambios, ["Departamento: Ventas → Sistemas"]);
+
+  r = await pedir("PUT", "/api/equipos/1", { token: ana, body: { ...base, departamento_id: 2, proveedor: "ACME" } });
+  assert.deepEqual(r.datos.cambios, ["Proveedor: (vacío) → ACME"]);
+
+  // Guardar sin cambios no agrega nada
+  r = await pedir("PUT", "/api/equipos/1", { token: ana, body: { ...base, departamento_id: 2, proveedor: "ACME" } });
+  assert.deepEqual(r.datos.cambios, []);
+
+  const ediciones = (await historialDe(1)).filter((h) => h.accion === "EQUIPO EDITADO");
+  assert.equal(ediciones.length, 1, "las dos ediciones seguidas quedan en un solo registro");
+  assert.match(ediciones[0].comentario, /Departamento: Ventas → Sistemas\nProveedor: \(vacío\) → ACME/);
+
+  assert.equal((await pedir("PUT", "/api/equipos/9999", { token: ana, body: base })).status, 404);
+  assert.equal((await pedir("PUT", "/api/equipos/abc", { token: ana, body: base })).status, 400);
+});
+
+test("eliminar: se puede si solo tiene altas/ediciones; no si tiene reparaciones", async () => {
+  const r = await pedir("POST", "/api/equipos", { token: ana, body: { serial: "B1", sn: "SN-BORRAR", estado_id: 1 } });
+  const id = r.datos.equipo.id;
+  await pedir("PUT", `/api/equipos/${id}`, { token: ana, body: { serial: "B1-editado", sn: "SN-BORRAR", estado_id: 1 } });
+  assert.equal((await pedir("DELETE", `/api/equipos/${id}`, { token: ana })).status, 403, "solo el admin elimina");
+  assert.equal((await pedir("DELETE", `/api/equipos/${id}`, { token: adm })).status, 200);
+
+  const conReparacion = await pedir("DELETE", "/api/equipos/2", { token: adm });
+  assert.equal(conReparacion.status, 409);
+  assert.match(conReparacion.datos.error, /reparaciones o envíos/);
+  assert.equal((await pedir("DELETE", "/api/equipos/9999", { token: adm })).status, 404);
+});
+
+test("disponibilidad de serial y S/N", async () => {
+  let r = await pedir("GET", "/api/equipos/disponibilidad?serial=k101&sn=sn-002", { token: ana });
+  assert.equal(r.datos.serial.id, 2);
+  assert.equal(r.datos.sn.id, 2);
+  r = await pedir("GET", "/api/equipos/disponibilidad?serial=K101&sn=SN-002&excluir=2", { token: ana });
+  assert.equal(r.datos.serial, null);
+  assert.equal(r.datos.sn, null);
+});
+
+test("borrar una marca en uso → 409 con mensaje claro", async () => {
+  const r = await pedir("DELETE", "/api/marcas/1", { token: adm });
+  assert.equal(r.status, 409);
+  assert.doesNotMatch(JSON.stringify(r.datos), /constraint|violates|foreign/i);
+});
+
+/* ---------------- Importar ---------------- */
+
+test("importar Excel: revisa, importa las válidas y deja historial", async () => {
+  const libro = new ExcelJS.Workbook();
+  const hoja = libro.addWorksheet("Equipos");
+  hoja.addRow(["Serial *", "S/N *", "Tipo", "Marca", "Modelo", "Estado", "Departamento",
+    "Correo del usuario asignado", "Proveedor", "Fecha de ingreso", "Observaciones"]);
+  hoja.addRow(["I1", "IMP-1", "laptop", "Asus", "Zenbook", "", "Bodega", "ana@x.com", "", "15/01/2026", ""]);
+  hoja.addRow(["I2", "IMP-2", "Laptop", "asus", "zenbook", "reparación", "bodega", "", "", "", ""]);
+  hoja.addRow(["I3", "SN-001", "Laptop", "", "", "", "", "", "", "", ""]);
+  hoja.addRow(["I4", "IMP-1", "Laptop", "", "", "", "", "", "", "", ""]);
+  hoja.addRow(["I5", "IMP-5", "Tablet", "", "", "", "", "", "", "", ""]);
+  hoja.addRow(["I6", "IMP-6", "", "", "X1", "", "", "nadie@x.com", "", "31/02/2026", ""]);
+  const archivo = Buffer.from(await libro.xlsx.writeBuffer()).toString("base64");
+
+  let r = await pedir("POST", "/api/importar/equipos", { token: ana, body: { archivo, confirmar: false } });
+  assert.equal(r.status, 200);
+  assert.equal(r.datos.validas, 2);
+  assert.equal(r.datos.conErrores, 4);
+  assert.deepEqual(r.datos.nuevos.marcas, ["Asus"], "conserva la primera forma de escribirla");
+
+  r = await pedir("POST", "/api/importar/equipos", { token: ana, body: { archivo, confirmar: true } });
+  assert.equal(r.status, 201);
+  assert.equal(r.datos.importados, 2);
+
+  const equipos = (await pedir("GET", "/api/equipos", { token: ana })).datos;
+  const i1 = equipos.find((e) => e.sn === "IMP-1");
+  const i2 = equipos.find((e) => e.sn === "IMP-2");
+  assert.equal(i1.marca, "Asus");
+  assert.equal(i1.departamento, "Bodega");
+  assert.equal(i1.usuario_email, "ana@x.com");
+  assert.equal(i2.modelo_id, i1.modelo_id, "el modelo nuevo se crea una sola vez");
+  assert.equal(i2.estado, "Reparacion");
+  assert.equal((await historialDe(i1.id))[0].accion, "EQUIPO IMPORTADO");
+
+  r = await pedir("POST", "/api/importar/equipos", { token: ana, body: { archivo: Buffer.from("no").toString("base64") } });
+  assert.equal(r.status, 400);
+  assert.equal((await pedir("POST", "/api/importar/equipos", { body: { archivo } })).status, 401);
+});
+
+test("plantilla de importación", async () => {
+  const r = await pedir("GET", "/api/importar/plantilla", { token: ana });
+  assert.equal(r.status, 200);
+  const libro = new ExcelJS.Workbook();
+  await libro.xlsx.load(r.datos);
+  assert.deepEqual(libro.worksheets.map((w) => w.name), ["Equipos", "Ejemplo", "Valores válidos"]);
+  assert.equal(libro.getWorksheet("Equipos").rowCount, 1);
+});
+
+/* ---------------- Diademas ---------------- */
+
+test("diademas: registrar, listar, editar, validar y eliminar", async () => {
+  let r = await pedir("POST", "/api/diademas", {
+    token: ana,
+    body: { serial: "D-001", marca: "Jabra", modelo: "Evolve 20", departamento_id: 1, entregado_por: "Carlos" },
+  });
+  assert.equal(r.status, 201);
+  const id = r.datos.id;
+
+  r = await pedir("POST", "/api/diademas", { token: ana, body: { serial: "D-001" } });
+  assert.equal(r.status, 409);
+  r = await pedir("POST", "/api/diademas", { token: ana, body: { serial: " d-001 " } });
+  assert.equal(r.status, 409, "sin importar mayúsculas ni espacios");
+  assert.equal((await pedir("POST", "/api/diademas", { token: ana, body: {} })).status, 400);
+  assert.equal((await pedir("POST", "/api/diademas", { token: ana, body: { serial: "D-2", estado: "Rota" } })).status, 400);
+
+  r = await pedir("GET", "/api/diademas", { token: ana });
+  const d = r.datos.find((x) => x.id === id);
+  assert.equal(d.estado, "Buena");
+  assert.equal(d.departamento, "Ventas");
+  assert.equal(d.recibido_por, "Ana");
+
+  r = await pedir("PUT", `/api/diademas/${id}`, { token: ana, body: { serial: "D-001", estado: "Dañada" } });
+  assert.equal(r.status, 200);
+  assert.equal((await pedir("GET", "/api/diademas", { token: ana })).datos.find((x) => x.id === id).estado, "Dañada");
+
+  assert.equal((await pedir("DELETE", `/api/diademas/${id}`, { token: ana })).status, 403, "solo el admin elimina");
+  assert.equal((await pedir("DELETE", `/api/diademas/${id}`, { token: adm })).status, 200);
+  assert.equal((await pedir("DELETE", `/api/diademas/${id}`, { token: adm })).status, 404);
+  assert.equal((await pedir("GET", "/api/diademas")).status, 401);
+});
+
+/* ---------------- Límite de intentos (al final: bloquea a Ana) ---------------- */
+
+test("10 intentos fallidos bloquean ese correo 15 minutos", async () => {
+  for (let i = 0; i < 10; i++) assert.equal((await login("ana@x.com", "mala")).status, 401);
+  const r = await login("ana@x.com", "mala");
+  assert.equal(r.status, 429);
+  assert.match(r.datos.message, /Demasiados intentos/);
+  assert.equal((await login("ana@x.com")).status, 429, "bloqueado aunque la clave sea correcta");
+  assert.equal((await login("admin@x.com")).status, 200, "otros correos siguen entrando");
+});

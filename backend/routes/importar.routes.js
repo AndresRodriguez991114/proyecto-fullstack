@@ -1,7 +1,6 @@
 import express from "express";
 import ExcelJS from "exceljs";
 import { auth } from "../middleware/auth.js";
-import pool from "../db.js";
 
 /* =============================================================
    📥 IMPORTAR EQUIPOS DESDE EXCEL
@@ -12,9 +11,6 @@ import pool from "../db.js";
                             errores se omiten) en una sola transacción
    ============================================================= */
 
-const router = express.Router();
-// Este router se monta antes del parser global (1 MB): el Excel va en base64
-router.use(express.json({ limit: "8mb" }));
 
 const MAX_FILAS = 2000;
 
@@ -244,164 +240,177 @@ const obtenerOCrear = async (client, cache, clave, insertar) => {
   return rows[0];
 };
 
-// -------------------------------------------------------------
-//  Plantilla
-// -------------------------------------------------------------
-router.get("/plantilla", auth, async (req, res) => {
-  try {
-    const cat = await cargarCatalogos(pool);
-    const libro = new ExcelJS.Workbook();
-    const hoja = libro.addWorksheet("Equipos");
-    hoja.columns = COLUMNAS.map((c) => ({ header: c.titulo, key: c.clave, width: c.ancho }));
-    hoja.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-    hoja.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF5E2FB8" } };
-    hoja.views = [{ state: "frozen", ySplit: 1 }];
+export default function crearImportarRouter({ pool }) {
+  const router = express.Router();
+  // Este router se monta antes del parser global (1 MB): el Excel va en base64
+  router.use(express.json({ limit: "8mb" }));
 
-    // Hoja de ejemplo (aparte, para que no se importe por error)
-    const ejemplo = libro.addWorksheet("Ejemplo");
-    ejemplo.columns = COLUMNAS.map((c) => ({ header: c.titulo, key: c.clave, width: c.ancho }));
-    ejemplo.getRow(1).font = { bold: true };
-    ejemplo.addRow({
-      serial: "K1234", sn: "PF-EJEMPLO1", tipo: "Laptop", marca: "Lenovo", modelo: "ThinkPad T14",
-      estado: "Activo", departamento: "Sistemas", usuario: "", proveedor: "Proveedor S.A.",
-      fecha_ingreso: "15/01/2026", observaciones: "Llena la hoja Equipos con este formato",
-    });
+  // -------------------------------------------------------------
+  //  Plantilla
+  // -------------------------------------------------------------
+  router.get("/plantilla", auth, async (req, res) => {
+    try {
+      const cat = await cargarCatalogos(pool);
+      const libro = new ExcelJS.Workbook();
+      const hoja = libro.addWorksheet("Equipos");
+      hoja.columns = COLUMNAS.map((c) => ({ header: c.titulo, key: c.clave, width: c.ancho }));
+      hoja.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+      hoja.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF5E2FB8" } };
+      hoja.views = [{ state: "frozen", ySplit: 1 }];
 
-    // Hoja de ayuda con los valores válidos
-    const ayuda = libro.addWorksheet("Valores válidos");
-    const lista = (m) => [...m.values()].map((r) => r.nombre).sort((a, b) => a.localeCompare(b, "es"));
-    const cols = [
-      ["Tipo (debe existir)", lista(cat.tipos)],
-      ["Estado (vacío = Activo)", lista(cat.estados)],
-      ["Marcas actuales (si no existe, se crea)", lista(cat.marcas)],
-      ["Departamentos actuales (si no existe, se crea)", lista(cat.deptos)],
-    ];
-    cols.forEach(([titulo, valores], i) => {
-      const col = ayuda.getColumn(i + 1);
-      col.width = 34;
-      ayuda.getCell(1, i + 1).value = titulo;
-      ayuda.getCell(1, i + 1).font = { bold: true };
-      valores.forEach((v, j) => { ayuda.getCell(j + 2, i + 1).value = v; });
-    });
+      // Hoja de ejemplo (aparte, para que no se importe por error)
+      const ejemplo = libro.addWorksheet("Ejemplo");
+      ejemplo.columns = COLUMNAS.map((c) => ({ header: c.titulo, key: c.clave, width: c.ancho }));
+      ejemplo.getRow(1).font = { bold: true };
+      ejemplo.addRow({
+        serial: "K1234", sn: "PF-EJEMPLO1", tipo: "Laptop", marca: "Lenovo", modelo: "ThinkPad T14",
+        estado: "Activo", departamento: "Sistemas", usuario: "", proveedor: "Proveedor S.A.",
+        fecha_ingreso: "15/01/2026", observaciones: "Llena la hoja Equipos con este formato",
+      });
 
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", 'attachment; filename="plantilla_equipos.xlsx"');
-    await libro.xlsx.write(res);
-    res.end();
-  } catch (err) {
-    console.error("❌ Error generando plantilla:", err);
-    res.status(500).json({ error: "No se pudo generar la plantilla" });
-  }
-});
+      // Hoja de ayuda con los valores válidos
+      const ayuda = libro.addWorksheet("Valores válidos");
+      const lista = (m) => [...m.values()].map((r) => r.nombre).sort((a, b) => a.localeCompare(b, "es"));
+      const cols = [
+        ["Tipo (debe existir)", lista(cat.tipos)],
+        ["Estado (vacío = Activo)", lista(cat.estados)],
+        ["Marcas actuales (si no existe, se crea)", lista(cat.marcas)],
+        ["Departamentos actuales (si no existe, se crea)", lista(cat.deptos)],
+      ];
+      cols.forEach(([titulo, valores], i) => {
+        const col = ayuda.getColumn(i + 1);
+        col.width = 34;
+        ayuda.getCell(1, i + 1).value = titulo;
+        ayuda.getCell(1, i + 1).font = { bold: true };
+        valores.forEach((v, j) => { ayuda.getCell(j + 2, i + 1).value = v; });
+      });
 
-// -------------------------------------------------------------
-//  Revisar / importar
-// -------------------------------------------------------------
-router.post("/equipos", auth, async (req, res) => {
-  const { archivo, confirmar } = req.body || {};
-  if (typeof archivo !== "string" || !archivo) {
-    return res.status(400).json({ error: "No llegó ningún archivo" });
-  }
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.setHeader("Content-Disposition", 'attachment; filename="plantilla_equipos.xlsx"');
+      await libro.xlsx.write(res);
+      res.end();
+    } catch (err) {
+      console.error("❌ Error generando plantilla:", err);
+      res.status(500).json({ error: "No se pudo generar la plantilla" });
+    }
+  });
 
-  let filas;
-  try {
-    filas = await leerExcel(archivo);
-  } catch (err) {
-    return res.status(400).json({
-      error: err.esDelUsuario ? err.message : "No se pudo leer el archivo. Debe ser un Excel (.xlsx).",
-    });
-  }
-
-  if (filas.length === 0) return res.status(400).json({ error: "El archivo no tiene filas con datos" });
-  if (filas.length > MAX_FILAS) {
-    return res.status(400).json({ error: `Máximo ${MAX_FILAS} filas por archivo (este tiene ${filas.length})` });
-  }
-
-  const client = await pool.connect();
-  try {
-    if (confirmar) {
-      await client.query("BEGIN");
-      // Evita que dos importaciones simultáneas creen duplicados
-      await client.query("LOCK TABLE equipos IN SHARE ROW EXCLUSIVE MODE");
+  // -------------------------------------------------------------
+  //  Revisar / importar
+  // -------------------------------------------------------------
+  router.post("/equipos", auth, async (req, res) => {
+    const { archivo, confirmar } = req.body || {};
+    if (typeof archivo !== "string" || !archivo) {
+      return res.status(400).json({ error: "No llegó ningún archivo" });
     }
 
-    const cat = await cargarCatalogos(client);
-    const { revisadas, nuevos } = revisarFilas(filas, cat);
-    const validas = revisadas.filter((r) => r.errores.length === 0);
-
-    const resumen = {
-      total: revisadas.length,
-      validas: validas.length,
-      conErrores: revisadas.length - validas.length,
-      errores: revisadas
-        .filter((r) => r.errores.length)
-        .map((r) => ({ fila: r.fila, sn: r.sn, errores: r.errores })),
-      nuevos: {
-        marcas: [...nuevos.marcas.values()],
-        modelos: [...nuevos.modelos.values()].map((m) => `${m.marca} ${m.nombre}`),
-        departamentos: [...nuevos.departamentos.values()],
-      },
-      vista: validas.slice(0, 8).map((r) => r.vista),
-    };
-
-    if (!confirmar) return res.json(resumen);
-
-    if (validas.length === 0) {
-      await client.query("ROLLBACK");
-      return res.status(400).json({ ...resumen, error: "No hay filas válidas para importar" });
+    let filas;
+    try {
+      filas = await leerExcel(archivo);
+    } catch (err) {
+      return res.status(400).json({
+        error: err.esDelUsuario ? err.message : "No se pudo leer el archivo. Debe ser un Excel (.xlsx).",
+      });
     }
 
-    // Caches para crear cada marca/modelo/departamento una sola vez
-    const marcas = new Map([...cat.marcas].map(([k, v]) => [k, v]));
-    const deptos = new Map([...cat.deptos].map(([k, v]) => [k, v]));
-    const modelos = new Map(cat.modelos);
-
-    for (const r of validas) {
-      let marcaId = null;
-      let modeloId = null;
-      let deptoId = null;
-
-      if (r.marcaNombre) {
-        const marca = await obtenerOCrear(client, marcas, normalizar(r.marcaNombre), {
-          sql: "INSERT INTO marcas (nombre) VALUES ($1) RETURNING id, nombre",
-          valores: [r.marcaNombre],
-        });
-        marcaId = marca.id;
-      }
-      if (r.modeloNombre && marcaId) {
-        const modelo = await obtenerOCrear(client, modelos, `${marcaId}|${normalizar(r.modeloNombre)}`, {
-          sql: "INSERT INTO modelos (nombre, marca_id, tipo_id) VALUES ($1, $2, $3) RETURNING id, nombre, marca_id",
-          valores: [r.modeloNombre, marcaId, r.tipo_id],
-        });
-        modeloId = modelo.id;
-      }
-      if (r.deptoNombre) {
-        const depto = await obtenerOCrear(client, deptos, normalizar(r.deptoNombre), {
-          sql: "INSERT INTO departamentos (nombre) VALUES ($1) RETURNING id, nombre",
-          valores: [r.deptoNombre],
-        });
-        deptoId = depto.id;
-      }
-
-      await client.query(
-        `INSERT INTO equipos
-           (serial, sn, estado_id, fecha_ingreso, tipo_id, marca_id, modelo_id,
-            departamento_id, usuario_asignado, proveedor, observaciones)
-         VALUES ($1,$2,$3,COALESCE($4::date, CURRENT_DATE),$5,$6,$7,$8,$9,$10,$11)`,
-        [r.serial, r.sn, r.estado_id, r.fecha_ingreso, r.tipo_id, marcaId, modeloId,
-         deptoId, r.usuario_id, r.proveedor, r.observaciones]
-      );
+    if (filas.length === 0) return res.status(400).json({ error: "El archivo no tiene filas con datos" });
+    if (filas.length > MAX_FILAS) {
+      return res.status(400).json({ error: `Máximo ${MAX_FILAS} filas por archivo (este tiene ${filas.length})` });
     }
 
-    await client.query("COMMIT");
-    res.status(201).json({ ...resumen, importados: validas.length });
-  } catch (err) {
-    if (confirmar) await client.query("ROLLBACK").catch(() => {});
-    console.error("❌ Error importando equipos:", err);
-    res.status(500).json({ error: "No se pudo importar. No se guardó ningún equipo; intenta de nuevo." });
-  } finally {
-    client.release();
-  }
-});
+    const client = await pool.connect();
+    try {
+      if (confirmar) {
+        await client.query("BEGIN");
+        // Evita que dos importaciones simultáneas creen duplicados
+        await client.query("LOCK TABLE equipos IN SHARE ROW EXCLUSIVE MODE");
+      }
 
-export default router;
+      const cat = await cargarCatalogos(client);
+      const { revisadas, nuevos } = revisarFilas(filas, cat);
+      const validas = revisadas.filter((r) => r.errores.length === 0);
+
+      const resumen = {
+        total: revisadas.length,
+        validas: validas.length,
+        conErrores: revisadas.length - validas.length,
+        errores: revisadas
+          .filter((r) => r.errores.length)
+          .map((r) => ({ fila: r.fila, sn: r.sn, errores: r.errores })),
+        nuevos: {
+          marcas: [...nuevos.marcas.values()],
+          modelos: [...nuevos.modelos.values()].map((m) => `${m.marca} ${m.nombre}`),
+          departamentos: [...nuevos.departamentos.values()],
+        },
+        vista: validas.slice(0, 8).map((r) => r.vista),
+      };
+
+      if (!confirmar) return res.json(resumen);
+
+      if (validas.length === 0) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ ...resumen, error: "No hay filas válidas para importar" });
+      }
+
+      // Caches para crear cada marca/modelo/departamento una sola vez
+      const marcas = new Map([...cat.marcas].map(([k, v]) => [k, v]));
+      const deptos = new Map([...cat.deptos].map(([k, v]) => [k, v]));
+      const modelos = new Map(cat.modelos);
+
+      for (const r of validas) {
+        let marcaId = null;
+        let modeloId = null;
+        let deptoId = null;
+
+        if (r.marcaNombre) {
+          const marca = await obtenerOCrear(client, marcas, normalizar(r.marcaNombre), {
+            sql: "INSERT INTO marcas (nombre) VALUES ($1) RETURNING id, nombre",
+            valores: [r.marcaNombre],
+          });
+          marcaId = marca.id;
+        }
+        if (r.modeloNombre && marcaId) {
+          const modelo = await obtenerOCrear(client, modelos, `${marcaId}|${normalizar(r.modeloNombre)}`, {
+            sql: "INSERT INTO modelos (nombre, marca_id, tipo_id) VALUES ($1, $2, $3) RETURNING id, nombre, marca_id",
+            valores: [r.modeloNombre, marcaId, r.tipo_id],
+          });
+          modeloId = modelo.id;
+        }
+        if (r.deptoNombre) {
+          const depto = await obtenerOCrear(client, deptos, normalizar(r.deptoNombre), {
+            sql: "INSERT INTO departamentos (nombre) VALUES ($1) RETURNING id, nombre",
+            valores: [r.deptoNombre],
+          });
+          deptoId = depto.id;
+        }
+
+        const { rows: [nuevo] } = await client.query(
+          `INSERT INTO equipos
+             (serial, sn, estado_id, fecha_ingreso, tipo_id, marca_id, modelo_id,
+              departamento_id, usuario_asignado, proveedor, observaciones)
+           VALUES ($1,$2,$3,COALESCE($4::date, CURRENT_DATE),$5,$6,$7,$8,$9,$10,$11)
+           RETURNING id`,
+          [r.serial, r.sn, r.estado_id, r.fecha_ingreso, r.tipo_id, marcaId, modeloId,
+           deptoId, r.usuario_id, r.proveedor, r.observaciones]
+        );
+
+        await client.query(
+          `INSERT INTO historial (equipo_id, usuario_id, accion, estado_final_id, comentario)
+           VALUES ($1, $2, 'EQUIPO IMPORTADO', $3, $4)`,
+          [nuevo.id, req.user.id, r.estado_id, `Importado desde Excel (fila ${r.fila})`]
+        );
+      }
+
+      await client.query("COMMIT");
+      res.status(201).json({ ...resumen, importados: validas.length });
+    } catch (err) {
+      if (confirmar) await client.query("ROLLBACK").catch(() => {});
+      console.error("❌ Error importando equipos:", err);
+      res.status(500).json({ error: "No se pudo importar. No se guardó ningún equipo; intenta de nuevo." });
+    } finally {
+      client.release();
+    }
+  });
+
+  return router;
+}

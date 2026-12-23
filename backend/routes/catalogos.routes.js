@@ -1,0 +1,367 @@
+import { auth, soloAdmin, esAdmin } from "../middleware/auth.js";
+import { responderError } from "../utils/errores.js";
+
+/* Estados, tipos, marcas, modelos y departamentos */
+export default function registrarCatalogos(app, { pool }) {
+  // -------------------------------------------------------------
+  //     🟢 LISTAR ESTADOS (PROTEGIDO)
+  // -------------------------------------------------------------
+  app.get("/api/estados", auth, async (req, res) => {
+    try {
+      const r = await pool.query(
+        "SELECT id, nombre FROM estados ORDER BY id ASC"
+      );
+      res.json(r.rows);
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 LISTAR TIPOS
+  // -------------------------------------------------------------
+  app.get("/api/tipos", auth, async (req, res) => {
+    try {
+      const r = await pool.query("SELECT id, nombre FROM tipos_de_equipos ORDER BY id ASC");
+      res.json(r.rows);
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 LISTAR MARCAS
+  // -------------------------------------------------------------
+  app.get("/api/marcas", auth, async (req, res) => {
+    try {
+      const r = await pool.query("SELECT id, nombre FROM marcas ORDER BY id ASC");
+      res.json(r.rows);
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 CREAR MARCA
+  // -------------------------------------------------------------
+  app.post("/api/marcas", auth, async (req, res) => {
+    try {
+      const nombre = (req.body.nombre || "").trim();
+
+      if (!nombre) {
+        return res.status(400).json({ error: "El nombre de la marca es obligatorio" });
+      }
+
+      const existe = await pool.query(
+        "SELECT id FROM marcas WHERE LOWER(nombre) = LOWER($1)",
+        [nombre]
+      );
+
+      if (existe.rows.length > 0) {
+        return res.status(409).json({ error: "Ya existe una marca con ese nombre" });
+      }
+
+      const result = await pool.query(
+        "INSERT INTO marcas (nombre) VALUES ($1) RETURNING *",
+        [nombre]
+      );
+
+      res.status(201).json(result.rows[0]);
+    } catch (err) {
+      console.error("❌ Error creando marca:", err);
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 ACTUALIZAR MARCA
+  // -------------------------------------------------------------
+  app.put("/api/marcas/:id", auth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const nombre = (req.body.nombre || "").trim();
+
+      if (!nombre) {
+        return res.status(400).json({ error: "El nombre de la marca es obligatorio" });
+      }
+
+      const existe = await pool.query(
+        "SELECT id FROM marcas WHERE LOWER(nombre) = LOWER($1) AND id != $2",
+        [nombre, id]
+      );
+
+      if (existe.rows.length > 0) {
+        return res.status(409).json({ error: "Ya existe una marca con ese nombre" });
+      }
+
+      const result = await pool.query(
+        "UPDATE marcas SET nombre = $1 WHERE id = $2 RETURNING *",
+        [nombre, id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Marca no encontrada" });
+      }
+
+      res.json(result.rows[0]);
+    } catch (err) {
+      console.error("❌ Error actualizando marca:", err);
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 ELIMINAR MARCA
+  // -------------------------------------------------------------
+  app.delete("/api/marcas/:id", auth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const result = await pool.query(
+        "DELETE FROM marcas WHERE id = $1 RETURNING *",
+        [id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Marca no encontrada" });
+      }
+
+      res.json({ msg: "Marca eliminada correctamente" });
+    } catch (err) {
+      console.error("❌ Error eliminando marca:", err);
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 LISTAR MODELOS
+  // -------------------------------------------------------------
+  app.get("/api/modelos", auth, async (req, res) => {
+    try {
+      const r = await pool.query(`
+        SELECT
+          mo.id,
+          mo.nombre,
+          mo.marca_id,
+          ma.nombre AS marca,
+          mo.tipo_id,
+          te.nombre AS tipo
+        FROM modelos mo
+        LEFT JOIN marcas ma ON mo.marca_id = ma.id
+        LEFT JOIN tipos_de_equipos te ON mo.tipo_id = te.id
+        ORDER BY mo.nombre ASC
+      `);
+
+      res.json(r.rows);
+
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 CREAR MODELO
+  // -------------------------------------------------------------
+  app.post("/api/modelos", auth, async (req, res) => {
+    try {
+      const nombre = (req.body.nombre || "").trim();
+      const marca_id = req.body.marca_id;
+      const tipo_id = req.body.tipo_id;
+
+      if (!nombre) {
+        return res.status(400).json({ error: "El nombre del modelo es obligatorio" });
+      }
+
+      if (!marca_id) {
+        return res.status(400).json({ error: "Debe seleccionar una marca" });
+      }
+
+      const existe = await pool.query(
+        "SELECT id FROM modelos WHERE LOWER(nombre) = LOWER($1) AND marca_id = $2",
+        [nombre, marca_id]
+      );
+
+      if (existe.rows.length > 0) {
+        return res.status(409).json({ error: "Ya existe un modelo con ese nombre para esa marca" });
+      }
+
+      const result = await pool.query(
+        "INSERT INTO modelos (nombre, marca_id, tipo_id) VALUES ($1, $2, $3) RETURNING *",
+        [nombre, marca_id, tipo_id || null]
+      );
+
+      res.status(201).json(result.rows[0]);
+    } catch (err) {
+      console.error("❌ Error creando modelo:", err);
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 ACTUALIZAR MODELO
+  // -------------------------------------------------------------
+  app.put("/api/modelos/:id", auth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const nombre = (req.body.nombre || "").trim();
+      const marca_id = req.body.marca_id;
+      const tipo_id = req.body.tipo_id;
+
+      if (!nombre) {
+        return res.status(400).json({ error: "El nombre del modelo es obligatorio" });
+      }
+
+      if (!marca_id) {
+        return res.status(400).json({ error: "Debe seleccionar una marca" });
+      }
+
+      const existe = await pool.query(
+        "SELECT id FROM modelos WHERE LOWER(nombre) = LOWER($1) AND marca_id = $2 AND id != $3",
+        [nombre, marca_id, id]
+      );
+
+      if (existe.rows.length > 0) {
+        return res.status(409).json({ error: "Ya existe un modelo con ese nombre para esa marca" });
+      }
+
+      const result = await pool.query(
+        "UPDATE modelos SET nombre = $1, marca_id = $2, tipo_id = $3 WHERE id = $4 RETURNING *",
+        [nombre, marca_id, tipo_id || null, id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Modelo no encontrado" });
+      }
+
+      res.json(result.rows[0]);
+    } catch (err) {
+      console.error("❌ Error actualizando modelo:", err);
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 ELIMINAR MODELO
+  // -------------------------------------------------------------
+  app.delete("/api/modelos/:id", auth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const result = await pool.query(
+        "DELETE FROM modelos WHERE id = $1 RETURNING *",
+        [id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Modelo no encontrado" });
+      }
+
+      res.json({ msg: "Modelo eliminado correctamente" });
+    } catch (err) {
+      console.error("❌ Error eliminando modelo:", err);
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 LISTAR DEPARTAMENTOS
+  // -------------------------------------------------------------
+  app.get("/api/departamentos", auth, async (req, res) => {
+    try {
+      const r = await pool.query("SELECT id, nombre FROM departamentos ORDER BY id ASC");
+      res.json(r.rows);
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 CREAR DEPARTAMENTO
+  // -------------------------------------------------------------
+  app.post("/api/departamentos", auth, async (req, res) => {
+    try {
+      const nombre = (req.body.nombre || "").trim();
+
+      if (!nombre) {
+        return res.status(400).json({ error: "El nombre del departamento es obligatorio" });
+      }
+
+      const existe = await pool.query(
+        "SELECT id FROM departamentos WHERE LOWER(nombre) = LOWER($1)",
+        [nombre]
+      );
+
+      if (existe.rows.length > 0) {
+        return res.status(409).json({ error: "Ya existe un departamento con ese nombre" });
+      }
+
+      const result = await pool.query(
+        "INSERT INTO departamentos (nombre) VALUES ($1) RETURNING *",
+        [nombre]
+      );
+
+      res.status(201).json(result.rows[0]);
+    } catch (err) {
+      console.error("❌ Error creando departamento:", err);
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 ACTUALIZAR DEPARTAMENTO
+  // -------------------------------------------------------------
+  app.put("/api/departamentos/:id", auth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const nombre = (req.body.nombre || "").trim();
+
+      if (!nombre) {
+        return res.status(400).json({ error: "El nombre del departamento es obligatorio" });
+      }
+
+      const existe = await pool.query(
+        "SELECT id FROM departamentos WHERE LOWER(nombre) = LOWER($1) AND id != $2",
+        [nombre, id]
+      );
+
+      if (existe.rows.length > 0) {
+        return res.status(409).json({ error: "Ya existe un departamento con ese nombre" });
+      }
+
+      const result = await pool.query(
+        "UPDATE departamentos SET nombre = $1 WHERE id = $2 RETURNING *",
+        [nombre, id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Departamento no encontrado" });
+      }
+
+      res.json(result.rows[0]);
+    } catch (err) {
+      console.error("❌ Error actualizando departamento:", err);
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 ELIMINAR DEPARTAMENTO
+  // -------------------------------------------------------------
+  app.delete("/api/departamentos/:id", auth, async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      const result = await pool.query(
+        "DELETE FROM departamentos WHERE id = $1 RETURNING *",
+        [id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Departamento no encontrado" });
+      }
+
+      res.json({ msg: "Departamento eliminado correctamente" });
+    } catch (err) {
+      console.error("❌ Error eliminando departamento:", err);
+      responderError(res, err);
+    }
+  });
+}

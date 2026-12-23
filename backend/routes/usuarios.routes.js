@@ -1,0 +1,259 @@
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import { auth, soloAdmin, esAdmin } from "../middleware/auth.js";
+import { responderError } from "../utils/errores.js";
+import { claveLogin, minutosBloqueado, registrarFalloLogin, fallosLogin } from "../utils/limiteLogin.js";
+
+/* Login y administración de usuarios */
+export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
+  // -------------------------------------------------------------
+  //     🔑 CAMBIAR MI CONTRASEÑA (cualquier usuario con sesión)
+  //     Va antes de /api/usuarios/:id para que "me" no se tome como id.
+  // -------------------------------------------------------------
+  app.put("/api/usuarios/me/password", auth, async (req, res) => {
+    const actual = String(req.body?.actual || "");
+    const nueva = String(req.body?.nueva || "");
+
+    if (!actual || !nueva) {
+      return res.status(400).json({ error: "Escribe tu contraseña actual y la nueva" });
+    }
+    if (nueva.length < 6) {
+      return res.status(400).json({ error: "La nueva contraseña debe tener al menos 6 caracteres" });
+    }
+    if (nueva === actual) {
+      return res.status(400).json({ error: "La nueva contraseña debe ser distinta de la actual" });
+    }
+
+    try {
+      const r = await pool.query("SELECT password FROM usuarios WHERE id = $1", [req.user.id]);
+      if (r.rows.length === 0) return res.status(404).json({ error: "Usuario no encontrado" });
+
+      if (!(await bcrypt.compare(actual, r.rows[0].password))) {
+        return res.status(400).json({ error: "La contraseña actual no es correcta" });
+      }
+
+      await pool.query("UPDATE usuarios SET password = $1 WHERE id = $2", [
+        await bcrypt.hash(nueva, 10),
+        req.user.id,
+      ]);
+      res.json({ msg: "Contraseña actualizada" });
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //                🟢      LOGIN (LIBRE)
+  // -------------------------------------------------------------
+  app.post("/api/usuarios/login", async (req, res) => {
+    try {
+      const email = String(req.body?.email || "").trim().toLowerCase();
+      const password = String(req.body?.password || "");
+
+      if (!email || !password) {
+        return res.status(400).json({ message: "Escribe tu correo y tu contraseña" });
+      }
+
+      const clave = claveLogin(req, email);
+      const bloqueo = minutosBloqueado(clave);
+      if (bloqueo > 0) {
+        res.set("Retry-After", String(bloqueo * 60));
+        return res.status(429).json({
+          message: `Demasiados intentos fallidos. Intenta de nuevo en ${bloqueo} minuto${bloqueo === 1 ? "" : "s"}.`
+        });
+      }
+
+      const result = await pool.query(
+        "SELECT id, nombre, email, rol, password FROM usuarios WHERE email = $1",
+        [email]
+      );
+
+      const user = result.rows[0];
+      const valid = user ? await bcrypt.compare(password, user.password) : false;
+
+      if (!valid) {
+        registrarFalloLogin(clave);
+        return res.status(401).json({ message: "Upss!! Credenciales incorrectas" });
+      }
+
+      fallosLogin.delete(clave);
+
+      // 🟢 GENERAR TOKEN JWT
+      const token = jwt.sign(
+        {
+          id: user.id,
+          nombre: user.nombre,
+          email: user.email,
+          rol: user.rol
+        },
+        process.env.JWT_SECRET,
+        { expiresIn: jwtExpires }
+      );
+
+      res.json({
+        message: "Login exitoso",
+        token,
+        user: {
+          id: user.id,
+          nombre: user.nombre,
+          email: user.email,
+          rol: user.rol
+        }
+      });
+
+    } catch (err) {
+      // Queda en los logs del hosting; al cliente no se le exponen detalles internos
+      console.error("❌ Error en login:", err);
+      res.status(500).json({ error: "No se pudo iniciar sesión. Intenta de nuevo en unos minutos." });
+    }
+  });
+
+
+  // -------------------------------------------------------------
+  //   👤 VALIDAR DATOS DE USUARIO
+  //   Devuelve { datos } o { error }.
+  // -------------------------------------------------------------
+  const ROLES_VALIDOS = ["usuario", "administrador"];
+  const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  const validarUsuario = (body, { passwordObligatoria }) => {
+    const nombre = String(body?.nombre || "").trim();
+    const email = String(body?.email || "").trim().toLowerCase();
+    const password = String(body?.password || "");
+    const rol = String(body?.rol || "usuario").trim().toLowerCase();
+
+    if (!nombre) return { error: "El nombre es obligatorio" };
+    if (!EMAIL_VALIDO.test(email)) return { error: "El correo no es válido" };
+    if (!ROLES_VALIDOS.includes(rol)) return { error: "El rol no es válido" };
+    if (passwordObligatoria && !password.trim()) return { error: "La contraseña es obligatoria" };
+    if (password.trim() && password.length < 6) {
+      return { error: "La contraseña debe tener al menos 6 caracteres" };
+    }
+
+    return { datos: { nombre, email, password, rol } };
+  };
+
+  // -------------------------------------------------------------
+  //     🔒 CREAR USUARIO (SOLO ADMINISTRADOR)
+  // -------------------------------------------------------------
+  app.post("/api/usuarios", auth, soloAdmin, async (req, res) => {
+    try {
+      const { datos, error } = validarUsuario(req.body, { passwordObligatoria: true });
+      if (error) return res.status(400).json({ error });
+
+      const hashed = await bcrypt.hash(datos.password, 10);
+
+      await pool.query(
+        "INSERT INTO usuarios (nombre, email, password, rol) VALUES ($1,$2,$3,$4)",
+        [datos.nombre, datos.email, hashed, datos.rol]
+      );
+
+      res.status(201).json({ msg: "Usuario creado" });
+
+    } catch (err) {
+      if (err.code === "23505") {
+        return res.status(409).json({ error: "Ya existe un usuario con ese correo" });
+      }
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 LISTAR USUARIOS (PROTEGIDO)
+  // -------------------------------------------------------------
+  app.get("/api/usuarios", auth, async (req, res) => {
+    try {
+      const result = await pool.query(
+        "SELECT id, nombre, email, rol FROM usuarios ORDER BY id ASC"
+      );
+      res.json(result.rows);
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🔒 ACTUALIZAR USUARIO (SOLO ADMINISTRADOR)
+  //     Si no viene contraseña, se conserva la actual.
+  // -------------------------------------------------------------
+  app.put("/api/usuarios/:id", auth, soloAdmin, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: "Usuario inválido" });
+      }
+
+      const { datos, error } = validarUsuario(req.body, { passwordObligatoria: false });
+      if (error) return res.status(400).json({ error });
+
+      // Un administrador no puede quitarse a sí mismo el rol (se quedaría sin acceso)
+      if (id === Number(req.user.id) && !esAdmin({ rol: datos.rol })) {
+        return res.status(400).json({ error: "No puedes quitarte tu propio rol de administrador" });
+      }
+
+      const cambiarPassword = datos.password.trim() !== "";
+      const result = cambiarPassword
+        ? await pool.query(
+            `UPDATE usuarios SET nombre = $1, email = $2, rol = $3, password = $4
+             WHERE id = $5 RETURNING id`,
+            [datos.nombre, datos.email, datos.rol, await bcrypt.hash(datos.password, 10), id]
+          )
+        : await pool.query(
+            `UPDATE usuarios SET nombre = $1, email = $2, rol = $3
+             WHERE id = $4 RETURNING id`,
+            [datos.nombre, datos.email, datos.rol, id]
+          );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Usuario no encontrado" });
+      }
+
+      res.json({ msg: "Usuario actualizado correctamente" });
+
+    } catch (err) {
+      if (err.code === "23505") {
+        return res.status(409).json({ error: "Ya existe un usuario con ese correo" });
+      }
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🔒 ELIMINAR USUARIO (SOLO ADMINISTRADOR)
+  // -------------------------------------------------------------
+  app.delete("/api/usuarios/:id", auth, soloAdmin, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: "Usuario inválido" });
+      }
+
+      if (id === Number(req.user.id)) {
+        return res.status(400).json({ error: "No puedes eliminar tu propio usuario" });
+      }
+
+      const check = await pool.query("SELECT id, rol FROM usuarios WHERE id = $1", [id]);
+
+      if (check.rows.length === 0) {
+        return res.status(404).json({ error: "Usuario no encontrado" });
+      }
+
+      // Prohibir borrar administradores
+      if (esAdmin(check.rows[0])) {
+        return res.status(403).json({ error: "No puedes eliminar un administrador" });
+      }
+
+      await pool.query("DELETE FROM usuarios WHERE id = $1", [id]);
+
+      res.json({ msg: "Usuario eliminado correctamente" });
+
+    } catch (err) {
+      if (err.code === "23503") {
+        return res.status(409).json({
+          error: "No se puede eliminar: el usuario tiene equipos asignados o registros en el historial."
+        });
+      }
+      responderError(res, err);
+    }
+  });
+}
