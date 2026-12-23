@@ -1,0 +1,15 @@
+# Todo el texto con fin de línea LF (igual en Windows, Mac, Linux y en Render/Vercel).
+# Evita los avisos "LF will be replaced by CRLF" y diffs de líneas que no cambiaron.
+* text=auto eol=lf
+
+# Archivos binarios: nunca convertir
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.ico  binary
+*.pdf  binary
+*.xlsx binary
+*.woff binary
+*.woff2 binary
