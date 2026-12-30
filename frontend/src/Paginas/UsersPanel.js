@@ -157,7 +157,7 @@ const UsersPanel = ({ onUsuarios, openUserModal, setOpenUserModal, showSuccess, 
         </span>
       </td>
 
-      <td>
+      <td className="col-acciones">
         <button
           className="btn-small btn-edit"
           title="Editar"
@@ -212,7 +212,7 @@ const UsersPanel = ({ onUsuarios, openUserModal, setOpenUserModal, showSuccess, 
         <th>Email</th>
         <th>Rol</th>
         <th>Estado</th>
-        <th>Acciones</th>
+        <th className="col-acciones">Acciones</th>
       </tr>
     </thead>
   );

@@ -896,6 +896,19 @@
   width: 32px;
   height: 32px;
   padding: 0;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+/* Acciones siempre en una fila: la columna toma el ancho de sus botones
+   y en el celular la tabla se desplaza de lado (no se apilan) */
+.users-table .col-acciones {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.users-table .col-acciones .btn-small:last-child {
+  margin-right: 0;
 }
 
 .modal-form .opcional {
