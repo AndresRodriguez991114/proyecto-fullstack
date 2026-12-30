@@ -10,6 +10,7 @@ import registrarProcesos from "./routes/procesos.routes.js";
 import registrarEquipos from "./routes/equipos.routes.js";
 import registrarHistorial from "./routes/historial.routes.js";
 import registrarDiademas from "./routes/diademas.routes.js";
+import registrarRutasActividad from "./routes/actividad.routes.js";
 import registrarCopia from "./routes/copia.routes.js";
 import crearReportesRouter from "./routes/reportes.routes.js";
 import crearImportarRouter from "./routes/importar.routes.js";
@@ -45,8 +46,10 @@ export function crearApp({ pool, jwtExpires = "8h", origenesExtra } = {}) {
     })
   );
 
-  // La importación de Excel usa su propio límite (8 MB): va antes del parser global
+  // La importación de Excel (8 MB) y restaurar una copia (30 MB) tienen su
+  // propio límite: van antes del parser global
   app.use("/api/importar", crearImportarRouter({ pool }));
+  registrarCopia(app, { pool });
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/reportes", crearReportesRouter({ pool }));
 
@@ -57,9 +60,9 @@ export function crearApp({ pool, jwtExpires = "8h", origenesExtra } = {}) {
   registrarCatalogos(app, { pool });
   registrarProcesos(app, { pool });
   registrarDiademas(app, { pool });
-  registrarEquipos(app, { pool });
+  registrarEquipos(app, { pool, origenPermitido });
   registrarHistorial(app, { pool });
-  registrarCopia(app, { pool });
+  registrarRutasActividad(app, { pool });
 
   // Ruta inexistente
   app.use((req, res) => res.status(404).json({ error: "Ruta no encontrada" }));

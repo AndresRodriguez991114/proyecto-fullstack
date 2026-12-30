@@ -1,5 +1,6 @@
 import { auth, soloAdmin } from "../middleware/auth.js";
 import { responderError } from "../utils/errores.js";
+import { registrarActividad } from "../utils/actividad.js";
 
 export const ESTADOS_DIADEMA = ["Buena", "Dañada", "En reparación", "Dada de baja"];
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -131,8 +132,9 @@ export default function registrarDiademas(app, { pool }) {
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Diadema inválida" });
 
     try {
-      const r = await pool.query("DELETE FROM diademas WHERE id = $1 RETURNING id", [id]);
+      const r = await pool.query("DELETE FROM diademas WHERE id = $1 RETURNING id, serial", [id]);
       if (r.rows.length === 0) return res.status(404).json({ error: "Diadema no encontrada" });
+      await registrarActividad(pool, req, "Eliminó una diadema", `Serial ${r.rows[0].serial}`);
       res.json({ msg: "Diadema eliminada" });
     } catch (err) {
       errorDiadema(res, err);

@@ -1,26 +1,16 @@
 import PDFDocument from "pdfkit";
 import { textoFecha } from "./fechas.js";
+import { textoPDF } from "./textoPDF.js";
 
 // Cuánto ancho recibe cada columna respecto a las demás
 const PESOS = {
   id: 0.4, serial: 1, sn: 1, tipo: 0.7, marca: 0.85, modelo: 1, estado: 0.85, estado_final: 0.85,
-  fecha: 0.85, fecha_ingreso: 0.85, usuario: 0.95, usuario_nombre: 1, departamento: 1.05,
+  fecha: 0.85, fecha_ingreso: 0.85, garantia_hasta: 0.85, tecnico: 0.9, usuario: 0.95, usuario_nombre: 1, departamento: 1.05,
   comentario: 1.35, acciones: 1.5, diagnostico: 1.5, observaciones: 1.5,
 };
 
 const RELLENO = 4; // espacio entre el texto y el borde de su celda
 const ALTO_PIE = 24;
-
-// La letra del PDF (Helvetica) solo trae caracteres occidentales: los demás
-// saldrían como símbolos sin sentido
-const textoCelda = (valor) =>
-  String(textoFecha(valor) ?? "")
-    .normalize("NFC")
-    .replace(/→/g, "->")
-    .replace(/\r\n?/g, "\n")
-    .replace(/\t/g, " ")
-    .replace(/[^\n\x20-\x7E\u00A0-\u00FF€‘’“”•–—…]/gu, "")
-    .trim();
 
 function generarPDF(res, titulo, columnas, datos) {
   const ancho = columnas.length > 6;
@@ -91,7 +81,7 @@ function generarPDF(res, titulo, columnas, datos) {
   let inicioPagina = y;
 
   datos.forEach((fila, n) => {
-    const textos = columnas.map((c) => textoCelda(fila[c.key]));
+    const textos = columnas.map((c) => textoPDF(fila[c.key]));
     let alto = altoDe(textos);
 
     // Si no cabe completa, pasa a la página siguiente

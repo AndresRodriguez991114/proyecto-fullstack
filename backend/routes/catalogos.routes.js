@@ -1,5 +1,6 @@
 import { auth, soloAdmin } from "../middleware/auth.js";
 import { responderError } from "../utils/errores.js";
+import { registrarActividad, cambioDeNombre } from "../utils/actividad.js";
 
 /* Estados, tipos, marcas, modelos y departamentos.
    Crear puede cualquier usuario (se usa al registrar equipos);
@@ -56,6 +57,7 @@ export default function registrarCatalogos(app, { pool }) {
         [nombre]
       );
 
+      await registrarActividad(pool, req, "Creó el tipo de equipo", result.rows[0].nombre);
       res.status(201).json(result.rows[0]);
     } catch (err) {
       responderError(res, err);
@@ -83,6 +85,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(409).json({ error: "Ya existe un tipo con ese nombre" });
       }
 
+      const antes = await pool.query("SELECT nombre FROM tipos_de_equipos WHERE id = $1", [id]);
       const result = await pool.query(
         "UPDATE tipos_de_equipos SET nombre = $1 WHERE id = $2 RETURNING id, nombre",
         [nombre, id]
@@ -92,6 +95,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(404).json({ error: "Tipo no encontrado" });
       }
 
+      await registrarActividad(pool, req, "Editó el tipo de equipo", cambioDeNombre(antes.rows[0]?.nombre, result.rows[0].nombre));
       res.json(result.rows[0]);
     } catch (err) {
       responderError(res, err);
@@ -117,7 +121,7 @@ export default function registrarCatalogos(app, { pool }) {
       }
 
       const result = await pool.query(
-        "DELETE FROM tipos_de_equipos WHERE id = $1 RETURNING id",
+        "DELETE FROM tipos_de_equipos WHERE id = $1 RETURNING id, nombre",
         [id]
       );
 
@@ -125,6 +129,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(404).json({ error: "Tipo no encontrado" });
       }
 
+      await registrarActividad(pool, req, "Eliminó el tipo de equipo", result.rows[0].nombre);
       res.json({ msg: "Tipo eliminado correctamente" });
     } catch (err) {
       responderError(res, err);
@@ -168,6 +173,7 @@ export default function registrarCatalogos(app, { pool }) {
         [nombre]
       );
 
+      await registrarActividad(pool, req, "Creó la marca", result.rows[0].nombre);
       res.status(201).json(result.rows[0]);
     } catch (err) {
       console.error("❌ Error creando marca:", err);
@@ -196,6 +202,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(409).json({ error: "Ya existe una marca con ese nombre" });
       }
 
+      const antes = await pool.query("SELECT nombre FROM marcas WHERE id = $1", [id]);
       const result = await pool.query(
         "UPDATE marcas SET nombre = $1 WHERE id = $2 RETURNING *",
         [nombre, id]
@@ -205,6 +212,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(404).json({ error: "Marca no encontrada" });
       }
 
+      await registrarActividad(pool, req, "Editó la marca", cambioDeNombre(antes.rows[0]?.nombre, result.rows[0].nombre));
       res.json(result.rows[0]);
     } catch (err) {
       console.error("❌ Error actualizando marca:", err);
@@ -227,6 +235,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(404).json({ error: "Marca no encontrada" });
       }
 
+      await registrarActividad(pool, req, "Eliminó la marca", result.rows[0].nombre);
       res.json({ msg: "Marca eliminada correctamente" });
     } catch (err) {
       console.error("❌ Error eliminando marca:", err);
@@ -291,6 +300,7 @@ export default function registrarCatalogos(app, { pool }) {
         [nombre, marca_id, tipo_id || null]
       );
 
+      await registrarActividad(pool, req, "Creó el modelo", result.rows[0].nombre);
       res.status(201).json(result.rows[0]);
     } catch (err) {
       console.error("❌ Error creando modelo:", err);
@@ -325,6 +335,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(409).json({ error: "Ya existe un modelo con ese nombre para esa marca" });
       }
 
+      const antes = await pool.query("SELECT nombre FROM modelos WHERE id = $1", [id]);
       const result = await pool.query(
         "UPDATE modelos SET nombre = $1, marca_id = $2, tipo_id = $3 WHERE id = $4 RETURNING *",
         [nombre, marca_id, tipo_id || null, id]
@@ -334,6 +345,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(404).json({ error: "Modelo no encontrado" });
       }
 
+      await registrarActividad(pool, req, "Editó el modelo", cambioDeNombre(antes.rows[0]?.nombre, result.rows[0].nombre));
       res.json(result.rows[0]);
     } catch (err) {
       console.error("❌ Error actualizando modelo:", err);
@@ -356,6 +368,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(404).json({ error: "Modelo no encontrado" });
       }
 
+      await registrarActividad(pool, req, "Eliminó el modelo", result.rows[0].nombre);
       res.json({ msg: "Modelo eliminado correctamente" });
     } catch (err) {
       console.error("❌ Error eliminando modelo:", err);
@@ -400,6 +413,7 @@ export default function registrarCatalogos(app, { pool }) {
         [nombre]
       );
 
+      await registrarActividad(pool, req, "Creó el departamento", result.rows[0].nombre);
       res.status(201).json(result.rows[0]);
     } catch (err) {
       console.error("❌ Error creando departamento:", err);
@@ -428,6 +442,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(409).json({ error: "Ya existe un departamento con ese nombre" });
       }
 
+      const antes = await pool.query("SELECT nombre FROM departamentos WHERE id = $1", [id]);
       const result = await pool.query(
         "UPDATE departamentos SET nombre = $1 WHERE id = $2 RETURNING *",
         [nombre, id]
@@ -437,6 +452,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(404).json({ error: "Departamento no encontrado" });
       }
 
+      await registrarActividad(pool, req, "Editó el departamento", cambioDeNombre(antes.rows[0]?.nombre, result.rows[0].nombre));
       res.json(result.rows[0]);
     } catch (err) {
       console.error("❌ Error actualizando departamento:", err);
@@ -460,6 +476,7 @@ export default function registrarCatalogos(app, { pool }) {
         return res.status(404).json({ error: "Departamento no encontrado" });
       }
 
+      await registrarActividad(pool, req, "Eliminó el departamento", result.rows[0].nombre);
       res.json({ msg: "Departamento eliminado correctamente" });
     } catch (err) {
       console.error("❌ Error eliminando departamento:", err);

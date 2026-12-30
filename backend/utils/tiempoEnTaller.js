@@ -19,15 +19,21 @@ const enTaller = ({ accion, estado_final }) => {
   return null;
 };
 
-// historial: del más nuevo al más viejo. Devuelve la fecha de entrada o null.
+// historial: del último registro guardado al primero (por id, no por fecha:
+// una entrada puede tener fecha pasada).
+// Devuelve { fecha, tecnico }: null lo que no se sepa.
 export function entradaAlTaller(historial) {
-  let entrada = null;
+  let fecha = null;
+  let tecnico = null;
   for (const registro of historial) {
     const dentro = enTaller(registro);
     if (dentro === false) break;
-    if (dentro) entrada = registro.fecha;
+    if (dentro) {
+      fecha = registro.fecha;
+      tecnico = tecnico || registro.tecnico || null;
+    }
   }
-  return entrada;
+  return { fecha, tecnico };
 }
 
 // Días completos transcurridos; null si no se conoce la entrada

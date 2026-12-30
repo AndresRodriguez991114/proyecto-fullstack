@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import LoginForm from "./Paginas/LoginForm";
 import UsuariosPage from "./Paginas/UsuariosPage";
 import ProtectedRoute, { RutaPublica } from "./Paginas/ProtectedRoute";
@@ -19,6 +19,12 @@ const conSesion = (pagina) => <ProtectedRoute>{pagina}</ProtectedRoute>;
 // Requiere sesión iniciada y rol administrador
 const soloAdmin = (pagina) => <ProtectedRoute soloAdmin>{pagina}</ProtectedRoute>;
 
+// Dirección de los QR: abre Equipos con la ficha de ese equipo
+const AbrirEquipo = () => {
+  const { id } = useParams();
+  return <Navigate to="/equipos" replace state={{ verEquipo: Number(id) }} />;
+};
+
 function App() {
   return (
     <NotificacionesProvider>
@@ -31,6 +37,7 @@ function App() {
         {/* 🔐 Cualquier usuario con sesión */}
         <Route path="/dashboard" element={conSesion(<Dashboard />)} />
         <Route path="/equipos" element={conSesion(<EquiposPage />)} />
+        <Route path="/equipo/:id" element={conSesion(<AbrirEquipo />)} />
         <Route path="/diademas" element={conSesion(<DiademasPage />)} />
         <Route path="/reparacion" element={conSesion(<ReparacionPage />)} />
         <Route path="/envios" element={conSesion(<EnviosPage />)} />

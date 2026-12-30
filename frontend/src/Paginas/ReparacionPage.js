@@ -4,6 +4,7 @@ import Header from "../módulos/Header";
 import api from "../api";
 import "../Styles/ReparacionPage.css";
 import { createPortal } from "react-dom";
+import { hoyLocal } from "../fechas";
 import HistorialModal from "../components/HistorialModal";
 import { useToast } from "../components/Notificaciones";
 import { estaDemorado, textoDias } from "../components/tiempoEnTaller";
@@ -51,7 +52,7 @@ const ReparacionPage = () => {
     tecnico: "",
     diagnostico: "",
     comentarios: "",
-    fecha: new Date().toISOString().slice(0, 10),
+    fecha: hoyLocal(),
     estadoFinalId: "",
   });
 
@@ -87,7 +88,7 @@ const ReparacionPage = () => {
 
   const [cierre, setCierre] = useState({
     acciones: "",
-    fecha: new Date().toISOString().slice(0, 10),
+    fecha: hoyLocal(),
   });
 
   const abrirModalCerrar = (eq) => {
@@ -100,7 +101,7 @@ const ReparacionPage = () => {
     setEquipoCerrar(null);
     setCierre({
       acciones: "",
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: hoyLocal(),
     });
   };
 
@@ -215,7 +216,8 @@ const finalizarReparacion = async () => {
       tipo: form.tipo,
       diagnostico: form.diagnostico,
       comentario: form.comentarios,
-
+      tecnico: form.tecnico,
+      fecha: form.fecha,
     });
 
     toast.success(
@@ -239,7 +241,7 @@ const finalizarReparacion = async () => {
         tecnico: "",
         diagnostico: "",
         comentarios: "",
-        fecha: new Date().toISOString().slice(0, 10),
+        fecha: hoyLocal(),
         estadoFinalId: ""
       });
     } catch (err) {
@@ -288,6 +290,7 @@ const finalizarReparacion = async () => {
                     <input
                       id="rep-fecha-cierre"
                       type="date"
+                      max={hoyLocal()}
                       value={cierre.fecha}
                       onChange={(e) =>
                         setCierre({ ...cierre, fecha: e.target.value })
@@ -501,6 +504,7 @@ const finalizarReparacion = async () => {
                 <input
                   id="rep-fecha"
                   type="date"
+                  max={hoyLocal()}
                   value={form.fecha}
                   onChange={(e) => setForm({ ...form, fecha: e.target.value })}
                 />

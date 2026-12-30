@@ -1,5 +1,6 @@
 import { auth, soloAdmin, esAdmin } from "../middleware/auth.js";
 import { responderError } from "../utils/errores.js";
+import { momentoDelDia, textoFecha } from "../utils/fechas.js";
 import { entradaAlTaller, diasDesde } from "../utils/tiempoEnTaller.js";
 
 /* Reparaciones, mantenimientos y envíos.
@@ -16,13 +17,19 @@ export default function registrarProcesos(app, { pool }) {
       tipo,
       acciones,
       diagnostico,
-      comentario
+      comentario,
+      tecnico,
+      fecha
     } = req.body;
+    const momento = momentoDelDia(fecha);
 
     if (!equipoId || !estadoFinalId) {
       return res.status(400).json({
         error: "equipoId y estadoFinalId son obligatorios"
       });
+    }
+    if (!momento) {
+      return res.status(400).json({ error: "La fecha no es válida: no puede ser futura" });
     }
 
     // Cliente dedicado: la transacción debe ir por la MISMA conexión
@@ -54,8 +61,8 @@ export default function registrarProcesos(app, { pool }) {
       // 3️⃣ Guardar en historial
       await client.query(
         `INSERT INTO historial
-          (equipo_id, usuario_id, accion, comentario, estado_final_id, acciones, diagnostico)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          (equipo_id, usuario_id, accion, comentario, estado_final_id, acciones, diagnostico, tecnico, fecha)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           equipoId,
           req.user.id,
@@ -63,7 +70,9 @@ export default function registrarProcesos(app, { pool }) {
           comentario || null,
           estadoFinalId,
           acciones || null,
-          diagnostico || null
+          diagnostico || null,
+          String(tecnico ?? "").trim() || null,
+          momento
         ]
       );
 
@@ -115,7 +124,7 @@ export default function registrarProcesos(app, { pool }) {
         FROM historial h
         LEFT JOIN estados es ON h.estado_final_id = es.id
         WHERE h.equipo_id = ANY($1::int[])
-        ORDER BY h.fecha DESC, h.id DESC
+        ORDER BY h.id DESC
       `, [r.rows.map((e) => e.id)]);
 
       const porEquipo = new Map();
@@ -125,7 +134,7 @@ export default function registrarProcesos(app, { pool }) {
       }
 
       res.json(r.rows.map((e) => {
-        const desde = entradaAlTaller(porEquipo.get(e.id) || []);
+        const { fecha: desde } = entradaAlTaller(porEquipo.get(e.id) || []);
         return { ...e, desde, dias: diasDesde(desde) };
       }));
     } catch (err) {
@@ -139,8 +148,12 @@ export default function registrarProcesos(app, { pool }) {
   // -------------------------------------------------------------
   app.put("/api/equipos/:id/cerrar", auth, async (req, res) => {
     const { id } = req.params;
-    const { acciones, diagnostico, comentario, tipo  } = req.body;
+    const { acciones, diagnostico, comentario, fecha } = req.body;
     const usuario_id = req.user.id;
+    let momento = momentoDelDia(fecha);
+    if (!momento) {
+      return res.status(400).json({ error: "La fecha de cierre no es válida: no puede ser futura" });
+    }
 
     // Cliente dedicado: la transacción debe ir por la MISMA conexión
     const client = await pool.connect();
@@ -172,6 +185,27 @@ export default function registrarProcesos(app, { pool }) {
         });
       }
 
+      // El cierre no puede quedar antes de la entrada, y conserva a su técnico
+      const previos = await client.query(`
+        SELECT h.accion, h.fecha, h.tecnico, es.nombre AS estado_final
+        FROM historial h
+        LEFT JOIN estados es ON h.estado_final_id = es.id
+        WHERE h.equipo_id = $1
+        ORDER BY h.id DESC
+      `, [id]);
+      const entrada = entradaAlTaller(previos.rows);
+      if (entrada.fecha && momento < new Date(entrada.fecha)) {
+        const dia = (f) => textoFecha(new Date(f)).slice(0, 10);
+        if (dia(momento) !== dia(entrada.fecha)) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({
+            error: `La fecha de cierre no puede ser anterior a la entrada al taller (${dia(entrada.fecha)})`
+          });
+        }
+        // Mismo día: queda un minuto después de la entrada
+        momento = new Date(new Date(entrada.fecha).getTime() + 60_000);
+      }
+
       // 2️⃣ Cambiar estado a Listo para envio
       const equipoResult = await client.query(`
         UPDATE equipos
@@ -190,9 +224,11 @@ export default function registrarProcesos(app, { pool }) {
           acciones,
           diagnostico,
           comentario,
-          estado_final_id
+          estado_final_id,
+          tecnico,
+          fecha
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       `, [
         id,
         usuario_id,
@@ -200,7 +236,9 @@ export default function registrarProcesos(app, { pool }) {
         acciones || null,
         diagnostico || null,
         comentario || `${tipo.toUpperCase()} finalizado`,
-        equipo.estado_id
+        equipo.estado_id,
+        entrada.tecnico,
+        momento
       ]);
 
       await client.query("COMMIT");

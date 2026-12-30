@@ -130,7 +130,7 @@ const HistorialModal = ({ equipo, onClose }) => {
     return registros.filter((r) => {
       if (filtro !== "todos" && categoria(r.accion) !== filtro) return false;
       if (!q) return true;
-      return [r.accion, r.usuario, r.diagnostico, r.acciones, r.comentario, r.estado_final]
+      return [r.accion, r.usuario, r.tecnico, r.diagnostico, r.acciones, r.comentario, r.estado_final]
         .some((campo) => normalizar(campo || "").includes(q));
     });
   }, [registros, busqueda, filtro]);
@@ -240,8 +240,14 @@ const HistorialModal = ({ equipo, onClose }) => {
                         </span>
                       </div>
 
-                      {(h.diagnostico || h.acciones || h.comentario) && (
+                      {(h.tecnico || h.diagnostico || h.acciones || h.comentario) && (
                         <dl className="hist-detalle">
+                          {h.tecnico && (
+                            <>
+                              <dt>Técnico</dt>
+                              <dd>{h.tecnico}</dd>
+                            </>
+                          )}
                           {h.diagnostico && (
                             <>
                               <dt>Diagnóstico</dt>

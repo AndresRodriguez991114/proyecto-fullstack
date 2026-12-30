@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback  } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
 import api from "../api";
@@ -15,8 +16,11 @@ import {
   CheckCircle2,
   Wrench,
   Truck,
+  QrCode,
+  FileSignature,
 } from "lucide-react";
-import { textoDia } from "../fechas";
+import { hoyLocal, textoDia } from "../fechas";
+import { guardarArchivo, mensajeDeError } from "../descargas";
 import HistorialModal from "../components/HistorialModal";
 import CampoConCrear from "../components/CampoConCrear";
 import ImportarEquiposModal from "../components/ImportarEquiposModal";
@@ -41,6 +45,8 @@ const leerFilasPorPagina = () => {
 
 const EquiposPage = () => {
   const toast = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mostrarFiltro, setMostrarFiltro] = useState(false);
   const raw = localStorage.getItem("user");
@@ -461,6 +467,7 @@ const contarEstado = (estado) =>
     modelo_id: "",
     estado_id: "",
     fecha_ingreso: "",
+    garantia_hasta: "",
     usuario_asignado: null,
     departamento_id: null,
     proveedor: "",
@@ -491,6 +498,49 @@ const contarEstado = (estado) =>
     setShowDetalle(true);
   };
 
+  // Llegó desde un QR o desde Inicio (/equipo/5): abre la ficha de ese equipo
+  const verEquipo = location.state?.verEquipo;
+  useEffect(() => {
+    if (!verEquipo || loading) return;
+    const equipo = equipos.find((e) => e.id === verEquipo);
+    if (equipo) {
+      setEquipoDetalle(equipo);
+      setShowDetalle(true);
+    } else {
+      toast.warning("No se encontró ese equipo. Puede que lo hayan eliminado.");
+    }
+    // Se olvida, para que no se vuelva a abrir al recargar
+    navigate("/equipos", { replace: true, state: null });
+  }, [verEquipo, loading, equipos, navigate, toast]);
+
+  // Acta y etiquetas: PDF que arma el backend
+  const [generando, setGenerando] = useState(false);
+  const descargarPDF = async (pedir, nombre) => {
+    if (generando) return;
+    setGenerando(true);
+    try {
+      const { data } = await pedir();
+      guardarArchivo(data, nombre);
+    } catch (err) {
+      console.error(err);
+      toast.error(await mensajeDeError(err, "No se pudo generar el PDF. Intenta de nuevo."));
+    } finally {
+      setGenerando(false);
+    }
+  };
+
+  const descargarActa = (equipo) =>
+    descargarPDF(
+      () => api.get(`/equipos/${equipo.id}/acta`, { responseType: "blob" }),
+      `acta_entrega_${equipo.id}.pdf`
+    );
+
+  const descargarEtiquetas = (lista) =>
+    descargarPDF(
+      () => api.post("/equipos/etiquetas", { ids: lista.map((e) => e.id) }, { responseType: "blob" }),
+      lista.length === 1 ? `etiqueta_equipo_${lista[0].id}.pdf` : "etiquetas_equipos.pdf"
+    );
+
  const editarEquipo = (equipo) => {
   setModoEdicion(true);
   setEquipoEditando(equipo);
@@ -505,6 +555,7 @@ const contarEstado = (estado) =>
     fecha_ingreso: equipo.fecha_ingreso
       ? equipo.fecha_ingreso.slice(0, 10)
       : "",
+    garantia_hasta: equipo.garantia_hasta ?? "",
     usuario_asignado: equipo.usuario_id ?? null,
     departamento_id: equipo.departamento_id ?? null,
     proveedor: equipo.proveedor ?? "",
@@ -710,6 +761,16 @@ const validarFormulario = () => {
             )}
           </div>
 
+            <button
+              type="button"
+              className="btn-barra"
+              title="Etiquetas de los equipos que se ven en la lista (con la búsqueda y los filtros)"
+              disabled={generando || loading || equiposFiltrados.length === 0}
+              onClick={() => descargarEtiquetas(equiposFiltrados)}
+            >
+              <QrCode size={16} />
+              Etiquetas QR
+            </button>
             <button
               type="button"
               className="btn-barra"
@@ -1065,6 +1126,18 @@ const validarFormulario = () => {
                 </div>
               </div>
 
+              <div className="form-row full">
+                <div className="campo">
+                  <label htmlFor="eq-garantia">Garantía hasta <span className="opcional">(opcional)</span></label>
+                  <input
+                    id="eq-garantia"
+                    type="date"
+                    value={nuevoEquipo.garantia_hasta || ""}
+                    onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, garantia_hasta: e.target.value })}
+                  />
+                </div>
+              </div>
+
               <p className="form-seccion">Asignación</p>
               <div className="form-row">
                 <div className="campo">
@@ -1156,6 +1229,9 @@ const validarFormulario = () => {
                 <p><strong>Fecha Ingreso: </strong> 
                   {textoDia(equipoDetalle.fecha_ingreso)}
                 </p>
+                <p><strong>Garantía hasta:</strong> {textoDia(equipoDetalle.garantia_hasta)}
+                  {equipoDetalle.garantia_hasta && equipoDetalle.garantia_hasta < hoyLocal() && " (vencida)"}
+                </p>
                 <p>
                   <strong>Proveedor:</strong>{" "}
                   {equipoDetalle.proveedor || "—"}
@@ -1193,6 +1269,26 @@ const validarFormulario = () => {
                     </svg>
                   </i>
                     Ver Historial
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-link-historial"
+                  disabled={generando}
+                  onClick={() => descargarActa(equipoDetalle)}
+                >
+                  <FileSignature size={16} />
+                  Acta de entrega
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-link-historial"
+                  disabled={generando}
+                  onClick={() => descargarEtiquetas([equipoDetalle])}
+                >
+                  <QrCode size={16} />
+                  Etiqueta QR
                 </button>
               </div>
               <button className="equipos-btn-close" onClick={() => setShowDetalle(false)}>

@@ -22,6 +22,7 @@ export default function registrarHistorial(app, { pool }) {
           h.comentario,
           h.acciones,
           h.diagnostico,
+          h.tecnico,
           es.nombre AS estado_final,
           u.nombre AS usuario
         FROM historial h

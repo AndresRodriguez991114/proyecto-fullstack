@@ -1,9 +1,11 @@
 import express from "express";
-import { auth } from "../middleware/auth.js";
+import { auth, soloAdmin } from "../middleware/auth.js";
 import generarPDF from "../utils/generarPDF.js";
 import generarExcel from "../utils/generarExcel.js";
 
-/* Reportes en JSON, Excel o PDF */
+/* Reportes en JSON, Excel o PDF.
+   Solo administradores, menos /equipos: es la exportación de la página
+   Equipos, que cualquier usuario puede usar. */
 export default function crearReportesRouter({ pool }) {
   const router = express.Router();
 
@@ -33,7 +35,7 @@ export default function crearReportesRouter({ pool }) {
     }
   };
 
-  router.get("/general", auth, async (req, res) => {
+  router.get("/general", auth, soloAdmin, async (req, res) => {
     await exportarReporte(req, res, {
       titulo: "Reporte General",
       query: `
@@ -50,7 +52,7 @@ export default function crearReportesRouter({ pool }) {
     });
   });
 
-  router.get("/mantenimientos", auth, async (req, res) => {
+  router.get("/mantenimientos", auth, soloAdmin, async (req, res) => {
     await exportarReporte(req, res, {
       titulo: "Reporte de Mantenimientos",
       query: `
@@ -64,6 +66,7 @@ export default function crearReportesRouter({ pool }) {
           es.nombre AS estado_final,
           h.fecha,
           u.nombre AS usuario,
+          h.tecnico,
           COALESCE(h.comentario, '') AS comentario,
           COALESCE(h.acciones, '') AS acciones,
           COALESCE(h.diagnostico, '') AS diagnostico
@@ -87,6 +90,7 @@ export default function crearReportesRouter({ pool }) {
         { header: "Estado Final", key: "estado_final" },
         { header: "Fecha", key: "fecha" },
         { header: "Usuario", key: "usuario" },
+        { header: "Técnico", key: "tecnico" },
         { header: "Comentario", key: "comentario" },
         { header: "Acciones", key: "acciones" },
         { header: "Diagnóstico", key: "diagnostico" }
@@ -94,7 +98,7 @@ export default function crearReportesRouter({ pool }) {
     });
   });
 
-  router.get("/reparaciones", auth, async (req, res) => {
+  router.get("/reparaciones", auth, soloAdmin, async (req, res) => {
     await exportarReporte(req, res, {
       titulo: "Reporte de Reparaciones",
       query: `
@@ -108,6 +112,7 @@ export default function crearReportesRouter({ pool }) {
           es.nombre AS estado_final,
           h.fecha,
           u.nombre AS usuario,
+          h.tecnico,
           COALESCE(h.comentario, '') AS comentario,
           COALESCE(h.acciones, '') AS acciones,
           COALESCE(h.diagnostico, '') AS diagnostico
@@ -131,6 +136,7 @@ export default function crearReportesRouter({ pool }) {
         { header: "Estado Final", key: "estado_final" },
         { header: "Fecha", key: "fecha" },
         { header: "Usuario", key: "usuario" },
+        { header: "Técnico", key: "tecnico" },
         { header: "Comentario", key: "comentario" },
         { header: "Acciones", key: "acciones" },
         { header: "Diagnóstico", key: "diagnostico" }
@@ -193,6 +199,7 @@ export default function crearReportesRouter({ pool }) {
           e.serial,
           e.sn,
           TO_CHAR(e.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, -- es un día, sin hora
+          TO_CHAR(e.garantia_hasta, 'YYYY-MM-DD') AS garantia_hasta,
           e.proveedor,
           e.observaciones,
           t.nombre AS tipo,
@@ -224,6 +231,7 @@ export default function crearReportesRouter({ pool }) {
         { header: "Usuario", key: "usuario_nombre" },
         { header: "Estado", key: "estado" },
         { header: "Fecha Ingreso", key: "fecha_ingreso" },
+        { header: "Garantía hasta", key: "garantia_hasta" },
         { header: "Proveedor", key: "proveedor" },
         { header: "Observaciones", key: "observaciones" }
       ]

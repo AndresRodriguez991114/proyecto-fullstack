@@ -39,10 +39,12 @@ export function crearBaseDePrueba() {
       modelo_id INT REFERENCES modelos(id), sn VARCHAR(100) NOT NULL UNIQUE,
       fecha_ingreso TIMESTAMPTZ NOT NULL, usuario_asignado INT REFERENCES usuarios(id),
       departamento_id INT REFERENCES departamentos(id), proveedor TEXT, observaciones TEXT,
-      estado_id INT REFERENCES estados(id));
+      estado_id INT REFERENCES estados(id), garantia_hasta DATE);
     CREATE TABLE historial (id SERIAL PRIMARY KEY, equipo_id INT REFERENCES equipos(id),
       usuario_id INT REFERENCES usuarios(id), accion VARCHAR(50), fecha TIMESTAMPTZ DEFAULT NOW(),
-      comentario TEXT, estado_final_id INT, acciones TEXT, diagnostico TEXT);
+      comentario TEXT, estado_final_id INT, acciones TEXT, diagnostico TEXT, tecnico TEXT);
+    CREATE TABLE actividad (id SERIAL PRIMARY KEY, usuario_id INT REFERENCES usuarios(id) ON DELETE SET NULL,
+      usuario_nombre TEXT, accion TEXT NOT NULL, detalle TEXT, fecha TIMESTAMPTZ NOT NULL DEFAULT NOW());
     CREATE TABLE diademas (id SERIAL PRIMARY KEY, serial TEXT NOT NULL UNIQUE, marca TEXT, modelo TEXT,
       estado VARCHAR(20) NOT NULL DEFAULT 'Buena', departamento_id INT REFERENCES departamentos(id),
       entregado_por TEXT, fecha_recepcion DATE NOT NULL DEFAULT CURRENT_DATE, observaciones TEXT,
@@ -79,7 +81,9 @@ export function crearBaseDePrueba() {
   // pg-mem no entiende "= ANY($1::int[])" con un arreglo como parámetro:
   // en pruebas se convierte en "IN (1, 2, ...)" (solo enteros, sin riesgo)
   const traducir = (sql, params) => {
-    if (typeof sql !== "string" || !Array.isArray(params)) return sql;
+    if (typeof sql !== "string") return sql;
+    sql = sql.replace(/FOR UPDATE OF \w+/i, "FOR UPDATE");
+    if (!Array.isArray(params)) return sql;
     return sql.replace(/=\s*ANY\(\$(\d+)::int\[\]\)/gi, (m, n) => {
       const lista = params[Number(n) - 1];
       if (!Array.isArray(lista)) return m;
@@ -88,7 +92,18 @@ export function crearBaseDePrueba() {
     });
   };
 
-  // pg-mem tampoco soporta LOCK TABLE (se ignora) ni BEGIN con nivel de aislamiento
+  // pg-mem tampoco soporta LOCK TABLE: en pruebas se ignora
+  // El adaptador no deshace con ROLLBACK: se guarda una foto al empezar y se restaura
+  let foto = null;
+  const transaccion = (sql) => {
+    if (/^\s*BEGIN/i.test(sql)) foto = db.backup();
+    if (/^\s*COMMIT/i.test(sql)) foto = null;
+    if (/^\s*ROLLBACK/i.test(sql)) {
+      foto?.restore();
+      foto = null;
+    }
+  };
+
   class PoolDePrueba extends Pool {
     query(sql, params, ...rest) {
       return conCodigo(super.query(traducir(sql, params), params, ...rest));
@@ -96,12 +111,13 @@ export function crearBaseDePrueba() {
     async connect() {
       const client = await super.connect();
       const original = client.query.bind(client);
-      client.query = (sql, ...rest) =>
-        typeof sql === "string" && /^BEGIN ISOLATION/i.test(sql)
-          ? original("BEGIN")
-          : typeof sql === "string" && /^\s*LOCK TABLE/i.test(sql)
-          ? Promise.resolve({ rows: [] })
-          : conCodigo(original(traducir(sql, rest[0]), ...rest));
+      client.query = (sql, ...rest) => {
+        if (typeof sql === "string") {
+          transaccion(sql);
+          if (/^\s*(LOCK TABLE|BEGIN|COMMIT|ROLLBACK)/i.test(sql)) return Promise.resolve({ rows: [] });
+        }
+        return conCodigo(original(traducir(sql, rest[0]), ...rest));
+      };
       return client;
     }
   }

@@ -4,3 +4,7 @@ export const textoDia = (valor) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(valor || "");
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "—";
 };
+
+// Hoy en la hora de este dispositivo, "AAAA-MM-DD" (toISOString daría la de
+// Londres: en Colombia, desde las 7 p. m. ya sería "mañana")
+export const hoyLocal = () => new Date().toLocaleDateString("en-CA");

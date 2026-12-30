@@ -1,6 +1,7 @@
 import express from "express";
 import ExcelJS from "exceljs";
 import { auth } from "../middleware/auth.js";
+import { registrarActividad } from "../utils/actividad.js";
 
 /* =============================================================
    📥 IMPORTAR EQUIPOS DESDE EXCEL
@@ -26,6 +27,7 @@ const COLUMNAS = [
   { clave: "usuario", titulo: "Correo del usuario asignado", ancho: 30 },
   { clave: "proveedor", titulo: "Proveedor", ancho: 18 },
   { clave: "fecha_ingreso", titulo: "Fecha de ingreso", ancho: 16 },
+  { clave: "garantia_hasta", titulo: "Garantía hasta", ancho: 16 },
   { clave: "observaciones", titulo: "Observaciones", ancho: 30 },
 ];
 
@@ -52,6 +54,7 @@ const ENCABEZADOS = {
   "correo del usuario asignado": "usuario", "correo del usuario": "usuario",
   proveedor: "proveedor",
   fecha: "fecha_ingreso", "fecha de ingreso": "fecha_ingreso", "fecha ingreso": "fecha_ingreso",
+  garantia: "garantia_hasta", "garantia hasta": "garantia_hasta",
   observaciones: "observaciones",
 };
 
@@ -204,6 +207,9 @@ const revisarFilas = (filas, cat) => {
     const fecha = datos.fecha_ingreso ? leerFecha(datos.fecha_ingreso) : null;
     if (fecha === undefined) errores.push(`Fecha no válida: "${datos.fecha_ingreso}" (usa dd/mm/aaaa)`);
 
+    const garantia = datos.garantia_hasta ? leerFecha(datos.garantia_hasta) : null;
+    if (garantia === undefined) errores.push(`Garantía no válida: "${datos.garantia_hasta}" (usa dd/mm/aaaa)`);
+
     return {
       fila,
       errores,
@@ -216,6 +222,7 @@ const revisarFilas = (filas, cat) => {
       estado_id: estado?.id ?? null,
       usuario_id: usuario?.id ?? null,
       fecha_ingreso: fecha || null,
+      garantia_hasta: garantia || null,
       proveedor: String(datos.proveedor || "").trim() || null,
       observaciones: String(datos.observaciones || "").trim() || null,
       // Para la vista previa
@@ -266,7 +273,7 @@ export default function crearImportarRouter({ pool }) {
       ejemplo.addRow({
         serial: "K1234", sn: "PF-EJEMPLO1", tipo: "Laptop", marca: "Lenovo", modelo: "ThinkPad T14",
         estado: "Activo", departamento: "Sistemas", usuario: "", proveedor: "Proveedor S.A.",
-        fecha_ingreso: "15/01/2026", observaciones: "Llena la hoja Equipos con este formato",
+        fecha_ingreso: "15/01/2026", garantia_hasta: "15/01/2027", observaciones: "Llena la hoja Equipos con este formato",
       });
 
       // Hoja de ayuda con los valores válidos
@@ -388,11 +395,11 @@ export default function crearImportarRouter({ pool }) {
         const { rows: [nuevo] } = await client.query(
           `INSERT INTO equipos
              (serial, sn, estado_id, fecha_ingreso, tipo_id, marca_id, modelo_id,
-              departamento_id, usuario_asignado, proveedor, observaciones)
-           VALUES ($1,$2,$3,COALESCE($4::date, CURRENT_DATE),$5,$6,$7,$8,$9,$10,$11)
+              departamento_id, usuario_asignado, proveedor, observaciones, garantia_hasta)
+           VALUES ($1,$2,$3,COALESCE($4::date, CURRENT_DATE),$5,$6,$7,$8,$9,$10,$11,$12)
            RETURNING id`,
           [r.serial, r.sn, r.estado_id, r.fecha_ingreso, r.tipo_id, marcaId, modeloId,
-           deptoId, r.usuario_id, r.proveedor, r.observaciones]
+           deptoId, r.usuario_id, r.proveedor, r.observaciones, r.garantia_hasta]
         );
 
         await client.query(
@@ -403,6 +410,11 @@ export default function crearImportarRouter({ pool }) {
       }
 
       await client.query("COMMIT");
+      const creados = Object.entries(resumen.nuevos)
+        .filter(([, lista]) => lista.length > 0)
+        .map(([catalogo, lista]) => `${catalogo} nuevos: ${lista.join(", ")}`);
+      await registrarActividad(client, req, "Importó equipos desde Excel",
+        [`${validas.length} equipos`, ...creados].join(" · "));
       res.status(201).json({ ...resumen, importados: validas.length });
     } catch (err) {
       if (confirmar) await client.query("ROLLBACK").catch(() => {});

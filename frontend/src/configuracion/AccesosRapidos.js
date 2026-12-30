@@ -13,15 +13,12 @@ import { esAdmin } from "../auth/sesion";
 import { useToast } from "../components/Notificaciones";
 import api from "../api";
 import { restaurarCatalogos } from "./restaurarCatalogos";
+import RestaurarCompleta from "./RestaurarCompleta";
+import { guardarArchivo } from "../descargas";
 
 const descargarJson = (datos, nombre) => {
   const blob = new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const enlace = document.createElement("a");
-  enlace.href = url;
-  enlace.download = `${nombre}-${new Date().toISOString().slice(0, 10)}.json`;
-  enlace.click();
-  URL.revokeObjectURL(url);
+  guardarArchivo(blob, `${nombre}-${new Date().toISOString().slice(0, 10)}.json`);
 };
 
 const AccesosRapidos = () => {
@@ -90,7 +87,7 @@ const AccesosRapidos = () => {
 
       const omitidos = await restaurarCatalogos(api, contenido);
       if (contenido.completa) {
-        mostrarToast("warning", "Solo se restauraron los catálogos", "Los equipos, diademas, historial y usuarios de una copia completa no se importan desde aquí.");
+        mostrarToast("warning", "Solo se restauraron los catálogos", "Los equipos, diademas, historial y usuarios de una copia completa se restauran con el botón de copia completa.");
       }
       if (omitidos.length > 0) {
         mostrarToast("warning", "Restaurado con omisiones", `No se importaron estos modelos porque no tienen marca: ${omitidos.join(", ")}. Recarga la página para ver los cambios.`);
@@ -150,6 +147,8 @@ const AccesosRapidos = () => {
 
           <ChevronRight size={18} />
         </button>
+
+        {admin && <RestaurarCompleta />}
 
         {admin && (
           <button className="config-shortcut" type="button" onClick={() => navigate("/reportes")}>

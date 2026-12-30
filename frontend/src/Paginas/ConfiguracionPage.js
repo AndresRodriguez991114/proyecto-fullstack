@@ -7,6 +7,7 @@ import "../Styles/Configuracion.css";
 
 import AjustesGenerales from "../configuracion/AjustesGenerales";
 import AccesosRapidos from "../configuracion/AccesosRapidos";
+import RegistroActividad from "../configuracion/RegistroActividad";
 import GestionTipos from "../configuracion/GestionTipos";
 import GestionMarcas from "../configuracion/GestionMarcas";
 import GestionModelos from "../configuracion/GestionModelos";
@@ -50,6 +51,8 @@ const ConfiguracionPage = () => {
                         <AjustesGenerales/>
 
                         <AccesosRapidos/>
+
+                        {admin && <RegistroActividad/>}
 
                     </div>
 

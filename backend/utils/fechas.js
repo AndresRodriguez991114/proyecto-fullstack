@@ -36,3 +36,32 @@ export function fechaParaExcel(valor) {
   if (esSoloFecha(valor)) return new Date(`${valor}T00:00:00Z`);
   return valor;
 }
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+// Hoy en Colombia, "AAAA-MM-DD"
+export const hoy = (ahora = new Date()) => {
+  const p = partes(ahora);
+  return `${p.year}-${p.month}-${p.day}`;
+};
+
+export const sumarDias = (dia, n) =>
+  new Date(Date.parse(`${dia}T00:00:00Z`) + n * DIA_MS).toISOString().slice(0, 10);
+
+// true si es un día que existe ("2026-02-30" no)
+export const diaValido = (dia) => {
+  if (!esSoloFecha(dia)) return false;
+  const f = new Date(`${dia}T00:00:00Z`);
+  return !Number.isNaN(f.getTime()) && f.toISOString().slice(0, 10) === dia;
+};
+
+// Día elegido en un formulario → momento para guardar: ese día a la hora actual.
+// Devuelve null si no es válido o es futuro. Se tolera un día de diferencia
+// porque un navegador puede mandar la fecha en UTC (de noche ya es "mañana").
+export const momentoDelDia = (dia, ahora = new Date()) => {
+  if (dia === undefined || dia === null || dia === "") return ahora;
+  if (!diaValido(dia)) return null;
+  const dias = Math.round((Date.parse(hoy(ahora)) - Date.parse(dia)) / DIA_MS);
+  if (dias < -1) return null;
+  return dias <= 0 ? ahora : new Date(ahora.getTime() - dias * DIA_MS);
+};

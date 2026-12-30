@@ -402,6 +402,176 @@ test("en-proceso dice cuántos días lleva cada equipo en el taller", async () =
   await pool.query("DELETE FROM equipos WHERE id = $1", [id]);
 });
 
+/* ---------------- Técnico y fechas de las reparaciones ---------------- */
+
+test("reparación: guarda técnico y fecha elegida; el cierre no puede ser anterior", async () => {
+  const dia = (dias) => new Date(Date.now() - dias * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const diaDe = (f) => new Date(f).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const { datos } = await pedir("POST", "/api/equipos", { token: ana, body: { serial: "F1", sn: "SN-FECHA", estado_id: 1 } });
+  const id = datos.equipo.id;
+  const entrar = (extra) => pedir("POST", "/api/reparaciones", {
+    token: ana, body: { equipoId: id, estadoFinalId: 3, tipo: "Reparación", ...extra },
+  });
+  const cerrar = (fecha) => pedir("PUT", `/api/equipos/${id}/cerrar`, { token: ana, body: { acciones: "Listo", fecha } });
+
+  assert.equal((await entrar({ fecha: dia(-3) })).status, 400, "futura");
+  assert.equal((await entrar({ fecha: "2026-02-30" })).status, 400, "no existe");
+
+  // Primero una de hoy y luego otra con fecha pasada: ninguna se pierde
+  assert.equal((await entrar({ tecnico: "Hoy" })).status, 200);
+  assert.equal((await cerrar()).status, 200);
+  assert.equal((await entrar({ fecha: dia(8), tecnico: "  Carlos Ruiz " })).status, 200);
+  const enProceso = (await pedir("GET", "/api/equipos/en-proceso", { token: ana })).datos.find((e) => e.id === id);
+  assert.equal(enProceso.dias, 8);
+
+  let r = await cerrar(dia(9));
+  assert.equal(r.status, 400);
+  assert.match(r.datos.error, /anterior a la entrada/);
+  assert.equal((await cerrar(dia(8))).status, 200, "el mismo día sí");
+
+  const historial = await historialDe(id);
+  const deCarlos = historial.filter((h) => h.tecnico === "Carlos Ruiz");
+  assert.deepEqual(deCarlos.map((h) => h.accion), ["FIN REPARACION", "REPARACIÓN"], "el cierre queda después y con su técnico");
+  assert.ok(deCarlos.every((h) => diaDe(h.fecha) === dia(8)));
+  assert.equal(historial.filter((h) => h.accion === "REPARACIÓN").length, 2);
+});
+
+/* ---------------- Garantías, acta y etiquetas ---------------- */
+
+test("garantía: se guarda, avisa si vence pronto y no se borra al editar sin ella", async () => {
+  const dia = (dias) => new Date(Date.now() + dias * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const base = { serial: "G1", sn: "SN-GAR", estado_id: 1 };
+  assert.equal((await pedir("POST", "/api/equipos", { token: ana, body: { ...base, garantia_hasta: "2026-13-01" } })).status, 400);
+  const { datos } = await pedir("POST", "/api/equipos", { token: ana, body: { ...base, garantia_hasta: dia(10) } });
+  const id = datos.equipo.id;
+  const editar = (extra) => pedir("PUT", `/api/equipos/${id}`, { token: ana, body: { ...base, ...extra } });
+  const guardada = async () => (await pedir("GET", "/api/equipos", { token: ana })).datos.find((e) => e.id === id).garantia_hasta;
+  const avisada = async () => (await pedir("GET", "/api/equipos/garantias-por-vencer", { token: ana })).datos.equipos.find((e) => e.id === id);
+
+  assert.equal((await avisada()).dias, 10);
+  assert.equal((await editar({ proveedor: "X" })).status, 200);
+  assert.equal(await guardada(), dia(10), "se conserva");
+  await editar({ garantia_hasta: dia(60) });
+  assert.equal(await avisada(), undefined, "falta mucho");
+  await editar({ garantia_hasta: "" });
+  assert.equal(await guardada(), null, "se puede quitar");
+});
+
+test("acta y etiquetas salen en PDF", async () => {
+  const esPDF = (r) => r.status === 200 && r.datos.subarray(0, 5).toString() === "%PDF-";
+  assert.ok(esPDF(await pedir("GET", "/api/equipos/1/acta", { token: ana })));
+  assert.equal((await pedir("GET", "/api/equipos/99999/acta", { token: ana })).status, 404);
+  assert.equal((await pedir("GET", "/api/equipos/1/acta")).status, 401);
+
+  assert.ok(esPDF(await pedir("POST", "/api/equipos/etiquetas", { token: ana, body: { ids: [1, 2, 2] } })));
+  assert.equal((await pedir("POST", "/api/equipos/etiquetas", { token: ana, body: { ids: [] } })).status, 400);
+  assert.equal((await pedir("POST", "/api/equipos/etiquetas", { token: ana, body: { ids: Array.from({ length: 501 }, (_, i) => i + 1) } })).status, 400);
+});
+
+/* ---------------- Registro de actividad ---------------- */
+
+test("actividad: anota quién cambió qué, por páginas y solo para administradores", async () => {
+  assert.equal((await pedir("GET", "/api/actividad", { token: ana })).status, 403);
+
+  const { datos: marca } = await pedir("POST", "/api/marcas", { token: ana, body: { nombre: "Marca A" } });
+  await pedir("PUT", `/api/marcas/${marca.id}`, { token: adm, body: { nombre: "Marca B" } });
+  await pedir("DELETE", `/api/marcas/${marca.id}`, { token: adm });
+
+  let r = await pedir("GET", "/api/actividad", { token: adm });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.datos.registros.slice(0, 3).map((a) => [a.usuario_nombre, a.accion, a.detalle]), [
+    ["Admin", "Eliminó la marca", "Marca B"],
+    ["Admin", "Editó la marca", "Marca A → Marca B"],
+    ["Ana", "Creó la marca", "Marca A"],
+  ]);
+  assert.equal(r.datos.hayMas, true);
+  const ultimo = r.datos.registros.at(-1).id;
+  r = await pedir("GET", `/api/actividad?antes=${ultimo}`, { token: adm });
+  assert.ok(r.datos.registros.every((a) => a.id < ultimo));
+  assert.doesNotMatch(JSON.stringify(r.datos), /clave123|\$2b\$/);
+});
+
+/* ---------------- Restaurar copia completa ---------------- */
+
+test("restaurar: agrega lo que falta, relaciona bien y no toca lo existente", async () => {
+  const restaurar = (copia, confirmar, token = adm) =>
+    pedir("POST", "/api/copia-completa/restaurar", { token, body: { copia, confirmar } });
+  const copia = (await pedir("GET", "/api/copia-completa", { token: adm })).datos;
+
+  assert.equal((await restaurar(copia, true, ana)).status, 403);
+  assert.equal((await restaurar({ marcas: [] }, true)).status, 400);
+  assert.equal((await restaurar({ ...copia, equipos: "x" }, true)).status, 400);
+
+  // La misma copia sobre la misma base: nada nuevo
+  let r = await restaurar(copia, true);
+  assert.equal(r.status, 200, JSON.stringify(r.datos));
+  assert.ok(Object.values(r.datos.resumen).every((x) => x.nuevos === 0), JSON.stringify(r.datos.resumen));
+
+  // Copia de "otro sistema", con números que aquí son de otras cosas
+  const ajena = {
+    completa: true,
+    estados: [{ id: 77, nombre: "Reparacion" }],
+    tipos: [{ id: 1, nombre: "Proyector" }],
+    marcas: [{ id: 1, nombre: "Epson" }, { id: 2, nombre: "DELL" }],
+    modelos: [{ id: 1, nombre: "X49", marca_id: 1, tipo_id: 1 }],
+    departamentos: [{ id: 1, nombre: "Bodega" }],
+    usuarios: [{ id: 1, nombre: "Rosa", email: "Rosa@x.com", rol: "usuario", activo: true }, { id: 2, nombre: "Otra Ana", email: "ana@x.com", rol: "administrador" }],
+    equipos: [
+      { id: 1, serial: "Z1", sn: "SN-AJENO", estado_id: 77, tipo_id: 1, marca_id: 1, modelo_id: 1, departamento_id: 1,
+        usuario_asignado: 1, fecha_ingreso: "2026-03-04T00:00:00.000Z", garantia_hasta: "2027-03-04", observaciones: "ok" },
+      { id: 2, serial: "CAMBIADO", sn: "sn-001", estado_id: 77 },
+    ],
+    historial: [
+      { id: 1, equipo_id: 1, usuario_id: 2, accion: "EQUIPO REGISTRADO", estado_final_id: 77, fecha: "2026-03-04T15:00:00.000Z" },
+      { id: 2, equipo_id: 1, usuario_id: 1, accion: "REPARACIÓN", estado_final_id: 77, fecha: "2026-03-05T15:00:00.000Z", tecnico: "Luz" },
+      { id: 3, equipo_id: 2, usuario_id: 1, accion: "REPARACIÓN", estado_final_id: 77, fecha: "2026-03-05T15:00:00.000Z" },
+    ],
+    diademas: [{ id: 1, serial: "DZ1", estado: "Buena", departamento_id: 1, recibido_por: 1, fecha_recepcion: "2026-02-01" }],
+  };
+  const antes = (await pedir("GET", "/api/equipos", { token: adm })).datos;
+
+  // Revisar no guarda nada
+  r = await restaurar(ajena, false);
+  assert.equal(r.status, 200, JSON.stringify(r.datos));
+  assert.deepEqual(r.datos.resumen.equipos, { nuevos: 1, omitidos: 1 });
+  assert.equal((await pedir("GET", "/api/equipos", { token: adm })).datos.length, antes.length);
+
+  // Un estado desconocido cancela todo
+  r = await restaurar({ ...ajena, estados: [] }, true);
+  assert.equal(r.status, 400);
+  assert.equal((await pedir("GET", "/api/marcas", { token: adm })).datos.some((m) => m.nombre === "Epson"), false);
+
+  r = await restaurar(ajena, true);
+  assert.equal(r.status, 200, JSON.stringify(r.datos));
+  assert.deepEqual(r.datos.resumen.marcas, { nuevos: 1, omitidos: 1 });
+  assert.deepEqual(r.datos.resumen.historial, { nuevos: 2, omitidos: 1 });
+
+  const despues = (await pedir("GET", "/api/equipos", { token: adm })).datos;
+  const z = despues.find((e) => e.sn === "SN-AJENO");
+  assert.deepEqual(
+    [z.serial, z.tipo, z.marca, z.modelo, z.departamento, z.estado, z.usuario_nombre, z.garantia_hasta],
+    ["Z1", "Proyector", "Epson", "X49", "Bodega", "Reparacion", "Rosa", "2027-03-04"]
+  );
+  assert.deepEqual(despues.filter((e) => e.id !== z.id), antes, "los demás equipos quedan igual");
+  assert.deepEqual((await historialDe(z.id)).map((h) => [h.accion, h.usuario, h.tecnico]), [
+    ["REPARACIÓN", "Rosa", "Luz"], ["EQUIPO REGISTRADO", "Ana", null],
+  ]);
+
+  // Ana no subió a administradora, y Rosa no puede entrar hasta que le pongan contraseña
+  const usuarios = (await pedir("GET", "/api/usuarios", { token: adm })).datos;
+  assert.equal(usuarios.find((u) => u.email === "ana@x.com").rol, "usuario");
+  assert.ok(usuarios.some((u) => u.email === "rosa@x.com"));
+  assert.equal((await login("rosa@x.com", "")).status, 400);
+  assert.equal((await login("rosa@x.com", CLAVE)).status, 401);
+});
+
+test("los reportes de la página Reportes son solo para administradores", async () => {
+  for (const reporte of ["general", "mantenimientos", "reparaciones"]) {
+    assert.equal((await pedir("GET", `/api/reportes/${reporte}`, { token: ana })).status, 403, reporte);
+    assert.equal((await pedir("GET", `/api/reportes/${reporte}`, { token: adm })).status, 200, reporte);
+  }
+});
+
 /* ---------------- Copia completa y reportes ---------------- */
 
 test("copia completa: solo administradores, con todo y sin contraseñas", async () => {

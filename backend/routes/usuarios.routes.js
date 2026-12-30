@@ -2,6 +2,7 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { auth, soloAdmin, esAdmin, olvidarUsuario } from "../middleware/auth.js";
 import { responderError } from "../utils/errores.js";
+import { registrarActividad } from "../utils/actividad.js";
 import { claveLogin, minutosBloqueado, registrarFalloLogin, fallosLogin } from "../utils/limiteLogin.js";
 
 /* Login y administración de usuarios */
@@ -153,6 +154,7 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
         [datos.nombre, datos.email, hashed, datos.rol]
       );
 
+      await registrarActividad(pool, req, "Creó un usuario", `${datos.nombre} (${datos.email}), rol ${datos.rol}`);
       res.status(201).json({ msg: "Usuario creado" });
 
     } catch (err) {
@@ -198,6 +200,7 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
         return res.status(400).json({ error: "No puedes quitarte tu propio rol de administrador" });
       }
 
+      const antes = (await pool.query("SELECT nombre, email, rol FROM usuarios WHERE id = $1", [id])).rows[0];
       const cambiarPassword = datos.password.trim() !== "";
       const result = cambiarPassword
         ? await pool.query(
@@ -216,6 +219,16 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
       }
 
       olvidarUsuario(id); // que un cambio de rol aplique ya, no en 30 s
+
+      const cambios = [
+        ...["nombre", "email", "rol"]
+          .filter((k) => antes && antes[k] !== datos[k])
+          .map((k) => `${k === "email" ? "correo" : k}: ${antes[k]} → ${datos[k]}`),
+        ...(cambiarPassword ? ["contraseña cambiada"] : []),
+      ];
+      if (cambios.length > 0) {
+        await registrarActividad(pool, req, "Editó un usuario", `${datos.nombre} (${datos.email}): ${cambios.join(", ")}`);
+      }
 
       res.json({ msg: "Usuario actualizado correctamente" });
 
@@ -243,7 +256,7 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
         return res.status(400).json({ error: "No puedes desactivar tu propio usuario" });
       }
 
-      const check = await pool.query("SELECT id, rol FROM usuarios WHERE id = $1", [id]);
+      const check = await pool.query("SELECT id, nombre, email, rol FROM usuarios WHERE id = $1", [id]);
       if (check.rows.length === 0) {
         return res.status(404).json({ error: "Usuario no encontrado" });
       }
@@ -256,6 +269,8 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
       await pool.query("UPDATE usuarios SET activo = $1 WHERE id = $2", [activo, id]);
       olvidarUsuario(id); // que el cambio aplique ya, no en 30 s
 
+      const { nombre, email } = check.rows[0];
+      await registrarActividad(pool, req, activo ? "Reactivó un usuario" : "Desactivó un usuario", `${nombre} (${email})`);
       res.json({ msg: activo ? "Usuario reactivado" : "Usuario desactivado" });
     } catch (err) {
       responderError(res, err);
@@ -288,7 +303,7 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
         return res.status(400).json({ error: "No puedes eliminar tu propio usuario" });
       }
 
-      const check = await pool.query("SELECT id, rol FROM usuarios WHERE id = $1", [id]);
+      const check = await pool.query("SELECT id, nombre, email, rol FROM usuarios WHERE id = $1", [id]);
       if (check.rows.length === 0) {
         return res.status(404).json({ error: "Usuario no encontrado" });
       }
@@ -319,6 +334,7 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
       await pool.query("DELETE FROM usuarios WHERE id = $1", [id]);
       olvidarUsuario(id);
 
+      await registrarActividad(pool, req, "Eliminó un usuario", `${check.rows[0].nombre} (${check.rows[0].email})`);
       res.json({ msg: "Usuario eliminado" });
     } catch (err) {
       // Por si se le asignó algo entre la revisión y el borrado

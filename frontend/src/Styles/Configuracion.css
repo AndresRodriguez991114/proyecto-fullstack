@@ -560,3 +560,49 @@
   box-sizing: border-box;
   max-width: 100%;
 }
+
+/* =========================================================
+   Registro de actividad y resumen de restauración
+   ========================================================= */
+.actividad-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.actividad-lista li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--card-border);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.actividad-detalle {
+  opacity: 0.85;
+}
+
+.actividad-lista small {
+  opacity: 0.65;
+}
+
+.restaurar-tabla {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.restaurar-tabla th,
+.restaurar-tabla td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--card-border);
+  text-align: right;
+}
+
+.restaurar-tabla th:first-child,
+.restaurar-tabla td:first-child {
+  text-align: left;
+}
