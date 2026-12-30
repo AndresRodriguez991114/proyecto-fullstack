@@ -115,15 +115,49 @@ test("el admin crea, valida, edita y borra usuarios", async () => {
 
   r = await pedir("PUT", "/api/usuarios/1", { token: adm, body: { nombre: "Admin", email: "admin@x.com", rol: "usuario" } });
   assert.equal(r.status, 400, "no puede quitarse su propio rol");
-  assert.equal((await pedir("DELETE", "/api/usuarios/1", { token: adm })).status, 400, "no puede desactivarse a sí mismo");
+  assert.equal((await pedir("DELETE", "/api/usuarios/1", { token: adm })).status, 400, "no puede eliminarse a sí mismo");
 
-  // "Eliminar" ya no borra: desactiva (el usuario sigue en la lista)
+  // Sin registros: se elimina de verdad (también si estaba desactivado)
   let usuarios = (await pedir("GET", "/api/usuarios", { token: adm })).datos;
   const nuevo = usuarios.find((u) => u.email === "nuevo@x.com");
   assert.equal(nuevo.activo, true);
+  await pedir("PATCH", `/api/usuarios/${nuevo.id}/activo`, { token: adm, body: { activo: false } });
   assert.equal((await pedir("DELETE", `/api/usuarios/${nuevo.id}`, { token: adm })).status, 200);
   usuarios = (await pedir("GET", "/api/usuarios", { token: adm })).datos;
-  assert.equal(usuarios.find((u) => u.email === "nuevo@x.com").activo, false);
+  assert.equal(usuarios.find((u) => u.email === "nuevo@x.com"), undefined);
+  assert.equal((await pedir("DELETE", `/api/usuarios/${nuevo.id}`, { token: adm })).status, 404);
+});
+
+test("eliminar un usuario con registros → 409, hay que desactivarlo", async () => {
+  await pedir("POST", "/api/usuarios", {
+    token: adm, body: { nombre: "Rita", email: "rita@x.com", password: "clave123", rol: "usuario" },
+  });
+  const rita = (await pedir("GET", "/api/usuarios", { token: adm })).datos.find((u) => u.email === "rita@x.com");
+
+  // Equipo asignado (crearlo deja historial a nombre de quien lo registra: Ana)
+  const r1 = await pedir("POST", "/api/equipos", {
+    token: ana, body: { serial: "R1", sn: "SN-RITA", estado_id: 1, usuario_asignado: rita.id },
+  });
+  assert.equal(r1.status, 200);
+
+  let r = await pedir("DELETE", `/api/usuarios/${rita.id}`, { token: adm });
+  assert.equal(r.status, 409);
+  assert.match(r.datos.error, /1 equipo asignado/);
+  assert.match(r.datos.error, /Desactívalo/);
+
+  // Historial propio
+  const ritaToken = (await login("rita@x.com")).datos.token;
+  await pedir("PUT", `/api/equipos/${r1.datos.equipo.id}`, {
+    token: ritaToken, body: { serial: "R1", sn: "SN-RITA", estado_id: 1, usuario_asignado: null },
+  });
+  r = await pedir("DELETE", `/api/usuarios/${rita.id}`, { token: adm });
+  assert.equal(r.status, 409);
+  assert.match(r.datos.error, /1 registro en el historial/);
+  assert.doesNotMatch(r.datos.error, /equipo asignado/);
+
+  // Sigue existiendo
+  const lista = (await pedir("GET", "/api/usuarios", { token: adm })).datos;
+  assert.ok(lista.some((u) => u.email === "rita@x.com"));
 });
 
 test("desactivar un usuario le quita el acceso; reactivarlo se lo devuelve", async () => {
@@ -174,13 +208,14 @@ test("desactivar un usuario le quita el acceso; reactivarlo se lo devuelve", asy
   assert.equal((await login("luis@x.com")).status, 200);
 });
 
-test("un administrador no se puede desactivar", async () => {
+test("un administrador no se puede desactivar ni eliminar", async () => {
   await pedir("POST", "/api/usuarios", {
     token: adm, body: { nombre: "Jefa", email: "jefa@x.com", password: "clave123", rol: "administrador" },
   });
   const jefa = (await pedir("GET", "/api/usuarios", { token: adm })).datos.find((u) => u.email === "jefa@x.com");
   const r = await pedir("PATCH", `/api/usuarios/${jefa.id}/activo`, { token: adm, body: { activo: false } });
   assert.equal(r.status, 403);
+  assert.equal((await pedir("DELETE", `/api/usuarios/${jefa.id}`, { token: adm })).status, 403, "ni se elimina");
 });
 
 test("cambiar mi contraseña", async () => {

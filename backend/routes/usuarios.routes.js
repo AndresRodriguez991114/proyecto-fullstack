@@ -227,8 +227,8 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
 
   // -------------------------------------------------------------
   //     🔒 ACTIVAR / DESACTIVAR USUARIO (SOLO ADMINISTRADOR)
-  //     Los usuarios no se borran: su historial y sus equipos
-  //     asignados apuntan a ellos. Desactivado = no puede entrar.
+  //     Para quien tiene historial o equipos asignados (no se puede
+  //     eliminar): desactivado = no puede entrar, pero se conserva.
   // -------------------------------------------------------------
   const cambiarActivo = async (req, res, activo) => {
     try {
@@ -267,6 +267,63 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
     return cambiarActivo(req, res, req.body.activo);
   });
 
-  // Compatibilidad: "eliminar" un usuario ahora lo desactiva
-  app.delete("/api/usuarios/:id", auth, soloAdmin, (req, res) => cambiarActivo(req, res, false));
+  // -------------------------------------------------------------
+  //     🔒 ELIMINAR USUARIO (SOLO ADMINISTRADOR)
+  //     Solo si no tiene registros (historial, equipos asignados o
+  //     diademas recibidas): así el historial nunca pierde a su autor.
+  //     Si tiene registros, hay que desactivarlo.
+  // -------------------------------------------------------------
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+  app.delete("/api/usuarios/:id", auth, soloAdmin, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: "Usuario inválido" });
+      }
+
+      if (id === Number(req.user.id)) {
+        return res.status(400).json({ error: "No puedes eliminar tu propio usuario" });
+      }
+
+      const check = await pool.query("SELECT id, rol FROM usuarios WHERE id = $1", [id]);
+      if (check.rows.length === 0) {
+        return res.status(404).json({ error: "Usuario no encontrado" });
+      }
+
+      if (esAdmin(check.rows[0])) {
+        return res.status(403).json({ error: "No puedes eliminar un administrador. Quítale primero el rol." });
+      }
+
+      const [historial, equipos, diademas] = await Promise.all([
+        pool.query("SELECT COUNT(*) AS n FROM historial WHERE usuario_id = $1", [id]),
+        pool.query("SELECT COUNT(*) AS n FROM equipos WHERE usuario_asignado = $1", [id]),
+        pool.query("SELECT COUNT(*) AS n FROM diademas WHERE recibido_por = $1", [id]),
+      ]);
+      const n = (r) => Number(r.rows[0]?.n || 0);
+
+      const registros = [
+        n(historial) && plural(n(historial), "registro en el historial", "registros en el historial"),
+        n(equipos) && plural(n(equipos), "equipo asignado", "equipos asignados"),
+        n(diademas) && plural(n(diademas), "diadema registrada", "diademas registradas"),
+      ].filter(Boolean);
+
+      if (registros.length > 0) {
+        return res.status(409).json({
+          error: `No se puede eliminar: tiene ${registros.join(", ")}. Desactívalo en su lugar.`,
+        });
+      }
+
+      await pool.query("DELETE FROM usuarios WHERE id = $1", [id]);
+      olvidarUsuario(id);
+
+      res.json({ msg: "Usuario eliminado" });
+    } catch (err) {
+      // Por si se le asignó algo entre la revisión y el borrado
+      if (err.code === "23503") {
+        return res.status(409).json({ error: "No se puede eliminar: tiene registros en la aplicación. Desactívalo en su lugar." });
+      }
+      responderError(res, err);
+    }
+  });
 }

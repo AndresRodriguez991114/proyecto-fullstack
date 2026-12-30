@@ -832,6 +832,40 @@
 .btn-reactivar { color: #16a34a; }
 .btn-reactivar:hover { background: rgba(22, 163, 74, 0.15); }
 
+.btn-desactivar { color: #d97706; }
+.btn-desactivar:hover { background: rgba(217, 119, 6, 0.15); }
+
+/* Sección plegable de usuarios desactivados, debajo de la lista */
+.usuarios-inactivos {
+  margin-top: 22px;
+  border-top: 1px solid var(--input-border);
+  padding-top: 14px;
+}
+
+.usuarios-inactivos-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 4px;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.usuarios-inactivos-ayuda {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.65;
+}
+
+.usuarios-inactivos .users-list { margin-top: 10px; }
+
 .users-panel {
   border-radius: 16px;
   padding: 20px;

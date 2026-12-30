@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
-import { Pencil, UserX, UserCheck, X, ShieldCheck, User } from "lucide-react";
+import { Pencil, Trash2, UserX, UserCheck, X, ShieldCheck, User, ChevronDown, ChevronRight } from "lucide-react";
 import api from "../api";
 import { useForm } from "react-hook-form";
 import { FilasCargando, FilaVacia } from "../components/UIComun";
@@ -27,6 +27,10 @@ const UsersPanel = ({ onUsuarios, openUserModal, setOpenUserModal, showSuccess, 
   const [editingUser, setEditingUser] = useState(null);
   // Usuario a activar o desactivar (null = modal cerrado)
   const [userToToggle, setUserToToggle] = useState(null);
+  // Usuario a eliminar (null = modal cerrado)
+  const [userToDelete, setUserToDelete] = useState(null);
+  // Los desactivados van abajo, ocultos hasta que se abran
+  const [verInactivos, setVerInactivos] = useState(false);
 
 
   const {
@@ -100,7 +104,7 @@ const UsersPanel = ({ onUsuarios, openUserModal, setOpenUserModal, showSuccess, 
 
   // ===========================================================
   //   DESACTIVAR / REACTIVAR
-  //   Los usuarios no se borran: su historial los sigue nombrando.
+  //   Para quien tiene historial y ya no necesita acceso.
   // ===========================================================
   const cambiarActivo = async () => {
     if (!userToToggle) return;
@@ -117,6 +121,102 @@ const UsersPanel = ({ onUsuarios, openUserModal, setOpenUserModal, showSuccess, 
     }
   };
 
+  // ===========================================================
+  //   ELIMINAR
+  //   Solo se puede si no tiene registros; si los tiene, el
+  //   servidor responde con el motivo y hay que desactivarlo.
+  // ===========================================================
+  const eliminarUsuario = async () => {
+    if (!userToDelete) return;
+
+    try {
+      await api.delete(`/usuarios/${userToDelete.id}`);
+      setUserToDelete(null);
+      fetchUsers();
+      showSuccess("Usuario eliminado");
+    } catch (err) {
+      console.error("Error eliminando usuario:", err);
+      setUserToDelete(null);
+      showError(err.response?.data?.error || "No se pudo eliminar el usuario");
+    }
+  };
+
+  const activos = users.filter((u) => u.activo !== false);
+  const inactivos = users.filter((u) => u.activo === false);
+  const esAdminRol = (u) => ["administrador", "admin"].includes(String(u.rol).toLowerCase());
+
+  const filaUsuario = (u) => (
+    <tr key={u.id} className={u.activo === false ? "fila-inactiva" : undefined}>
+      <td>{u.id}</td>
+      <td>{u.nombre}</td>
+      <td>{u.email}</td>
+      <td><RolBadge rol={u.rol} /></td>
+      <td>
+        <span className={`estado-badge ${u.activo === false ? "inactivo" : "activo"}`}>
+          {u.activo === false ? "Inactivo" : "Activo"}
+        </span>
+      </td>
+
+      <td>
+        <button
+          className="btn-small btn-edit"
+          title="Editar"
+          aria-label={`Editar a ${u.nombre}`}
+          onClick={() => editarUsuario(u)}
+        >
+          <Pencil size={16} />
+        </button>
+
+        {/* Los administradores no se desactivan ni se eliminan */}
+        {u.activo === false ? (
+          <button
+            className="btn-small btn-reactivar"
+            title="Reactivar"
+            aria-label={`Reactivar a ${u.nombre}`}
+            onClick={() => setUserToToggle(u)}
+          >
+            <UserCheck size={16} />
+          </button>
+        ) : (
+          !esAdminRol(u) && (
+            <button
+              className="btn-small btn-desactivar"
+              title="Desactivar"
+              aria-label={`Desactivar a ${u.nombre}`}
+              onClick={() => setUserToToggle(u)}
+            >
+              <UserX size={16} />
+            </button>
+          )
+        )}
+
+        {!esAdminRol(u) && (
+          <button
+            className="btn-small btn-delete"
+            title="Eliminar"
+            aria-label={`Eliminar a ${u.nombre}`}
+            onClick={() => setUserToDelete(u)}
+          >
+            <Trash2 size={16} />
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+
+  const encabezado = (
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Nombre</th>
+        <th>Email</th>
+        <th>Rol</th>
+        <th>Estado</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+  );
+
   return (
     <div className="users-panel">
       <h2>Lista de usuarios</h2>
@@ -124,89 +224,54 @@ const UsersPanel = ({ onUsuarios, openUserModal, setOpenUserModal, showSuccess, 
       <div className="users-grid">
         <div className="users-list">
             <table className="users-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Nombre</th>
-                  <th>Email</th>
-                  <th>Rol</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
+              {encabezado}
 
               <tbody>
                 {loading && <FilasCargando columnas={6} filas={4} />}
 
-                {!loading && users.length === 0 && (
+                {!loading && activos.length === 0 && (
                   <FilaVacia
                     columnas={6}
-                    titulo={serverMsg ? "No se pudo cargar la lista" : "No hay usuarios registrados"}
+                    titulo={serverMsg ? "No se pudo cargar la lista" : "No hay usuarios activos"}
                     mensaje={serverMsg || "Crea el primer usuario con el botón de agregar."}
                     accion={serverMsg ? { label: "Reintentar", onClick: fetchUsers } : undefined}
                   />
                 )}
 
-                {!loading && users.map((u) => (
-                  <tr key={u.id} className={u.activo === false ? "fila-inactiva" : undefined}>
-                    <td>{u.id}</td>
-                    <td>{u.nombre}</td>
-                    <td>{u.email}</td>
-                    <td><RolBadge rol={u.rol} /></td>
-                    <td>
-                      <span className={`estado-badge ${u.activo === false ? "inactivo" : "activo"}`}>
-                        {u.activo === false ? "Inactivo" : "Activo"}
-                      </span>
-                    </td>
-
-                    <td>
-
-                      {/* ================================
-                          BOTÓN EDITAR
-                          ================================ */}
-                      <button
-                        className="btn-small btn-edit"
-                        title="Editar"
-                        aria-label={`Editar a ${u.nombre}`}
-                        onClick={() => editarUsuario(u)}
-                      >
-                        <Pencil size={16} />
-                      </button>
-
-                      {/* ================================
-                          DESACTIVAR / REACTIVAR
-                          (los administradores no se desactivan)
-                          ================================ */}
-                      {u.activo === false ? (
-                        <button
-                          className="btn-small btn-reactivar"
-                          title="Reactivar"
-                          aria-label={`Reactivar a ${u.nombre}`}
-                          onClick={() => setUserToToggle(u)}
-                        >
-                          <UserCheck size={16} />
-                        </button>
-                      ) : (
-                        u.rol !== "administrador" && (
-                          <button
-                            className="btn-small btn-delete"
-                            title="Desactivar"
-                            aria-label={`Desactivar a ${u.nombre}`}
-                            onClick={() => setUserToToggle(u)}
-                          >
-                            <UserX size={16} />
-                          </button>
-                        )
-                      )}
-
-                    </td>
-                  </tr>
-                ))}
+                {!loading && activos.map(filaUsuario)}
               </tbody>
-
             </table>
         </div>
       </div>
+
+      {/* =======================================================
+           USUARIOS DESACTIVADOS (abajo y ocultos por defecto)
+      ======================================================== */}
+      {!loading && inactivos.length > 0 && (
+        <div className="usuarios-inactivos">
+          <button
+            type="button"
+            className="usuarios-inactivos-toggle"
+            aria-expanded={verInactivos}
+            onClick={() => setVerInactivos((v) => !v)}
+          >
+            {verInactivos ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+            Usuarios desactivados ({inactivos.length})
+            <span className="usuarios-inactivos-ayuda">
+              {verInactivos ? "Ocultar" : "Mostrar"}
+            </span>
+          </button>
+
+          {verInactivos && (
+            <div className="users-list">
+              <table className="users-table">
+                {encabezado}
+                <tbody>{inactivos.map(filaUsuario)}</tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* =======================================================
            MODAL DE CREAR / EDITAR
@@ -286,6 +351,22 @@ const UsersPanel = ({ onUsuarios, openUserModal, setOpenUserModal, showSuccess, 
         confirmText={userToToggle?.activo === false ? "Reactivar" : "Desactivar"}
         onConfirm={cambiarActivo}
         onCancel={() => setUserToToggle(null)}
+      />
+
+      <ConfirmModal
+        show={!!userToDelete}
+        title="Eliminar usuario"
+        message={
+          <>
+            ¿Eliminar a <b>{userToDelete?.nombre}</b> para siempre? Esta acción no se puede deshacer.
+            <br /><br />
+            Solo se puede eliminar a quien no tiene historial, equipos asignados ni diademas
+            registradas. Si los tiene, desactívalo en su lugar.
+          </>
+        }
+        confirmText="Eliminar"
+        onConfirm={eliminarUsuario}
+        onCancel={() => setUserToDelete(null)}
       />
 
     </div>
