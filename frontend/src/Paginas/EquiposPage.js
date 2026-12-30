@@ -16,6 +16,7 @@ import {
   Wrench,
   Truck,
 } from "lucide-react";
+import { textoDia } from "../fechas";
 import HistorialModal from "../components/HistorialModal";
 import CampoConCrear from "../components/CampoConCrear";
 import ImportarEquiposModal from "../components/ImportarEquiposModal";
@@ -1153,7 +1154,7 @@ const validarFormulario = () => {
 
                 <p><strong>Estado:</strong> <EstadoBadge estado={equipoDetalle.estado} /></p>
                 <p><strong>Fecha Ingreso: </strong> 
-                  {new Date(equipoDetalle.fecha_ingreso).toLocaleDateString()}
+                  {textoDia(equipoDetalle.fecha_ingreso)}
                 </p>
                 <p>
                   <strong>Proveedor:</strong>{" "}

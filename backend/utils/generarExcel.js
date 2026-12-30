@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { esFecha, esSoloFecha, fechaParaExcel, textoFecha } from "./fechas.js";
 
 async function generarExcel(res, titulo, columnas, datos) {
   const workbook = new ExcelJS.Workbook();
@@ -8,12 +9,20 @@ async function generarExcel(res, titulo, columnas, datos) {
   sheet.columns = columnas.map((col) => ({
     header: col.header,
     key: col.key,
-    width: Math.max(14, col.header.length + 4),
+    width: Math.max(18, col.header.length + 4),
     alignment: { horizontal: "left", vertical: "center", wrapText: true }
   }));
 
   // Agregar datos
-  datos.forEach((row) => sheet.addRow(row));
+  datos.forEach((dato) => {
+    const fila = sheet.addRow(
+      Object.fromEntries(columnas.map(({ key }) => [key, fechaParaExcel(dato[key])]))
+    );
+    columnas.forEach(({ key }) => {
+      if (esFecha(dato[key])) fila.getCell(key).numFmt = "dd/mm/yyyy hh:mm";
+      else if (esSoloFecha(dato[key])) fila.getCell(key).numFmt = "dd/mm/yyyy";
+    });
+  });
 
   // Formato del encabezado
   const headerRow = sheet.getRow(1);
@@ -42,7 +51,7 @@ async function generarExcel(res, titulo, columnas, datos) {
   sheet.mergeCells("A1:Z1");
 
   sheet.insertRow(2, []);
-  sheet.insertRow(3, [`Generado: ${new Date().toLocaleString("es-ES")}`]);
+  sheet.insertRow(3, [`Generado: ${textoFecha(new Date())}`]);
   const dateRow = sheet.getRow(3);
   dateRow.font = { italic: true, size: 10, color: { argb: "FF666666" } };
 

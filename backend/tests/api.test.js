@@ -434,6 +434,20 @@ test("reporte en PDF", async () => {
   assert.equal(r.datos.subarray(0, 5).toString(), "%PDF-");
 });
 
+test("reporte en Excel: fechas de verdad, con formato día/mes/año", async () => {
+  await pool.query("UPDATE equipos SET fecha_ingreso = '2026-01-05T00:00:00Z' WHERE id = 1");
+  const r = await pedir("GET", "/api/reportes/equipos?formato=excel", { token: ana });
+  assert.equal(r.status, 200);
+
+  const libro = new ExcelJS.Workbook();
+  await libro.xlsx.load(r.datos);
+  const celdas = [];
+  libro.worksheets[0].eachRow((fila) => fila.eachCell((c) => c.value instanceof Date && celdas.push(c)));
+  const celda = celdas.find((c) => c.value.toISOString().startsWith("2026-01-05"));
+  assert.ok(celda, "no se corre de día");
+  assert.equal(celda.numFmt, "dd/mm/yyyy");
+});
+
 /* ---------------- Importar ---------------- */
 
 test("importar Excel: revisa, importa las válidas y deja historial", async () => {

@@ -192,7 +192,7 @@ export default function crearReportesRouter({ pool }) {
           e.id,
           e.serial,
           e.sn,
-          e.fecha_ingreso,
+          TO_CHAR(e.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso, -- es un día, sin hora
           e.proveedor,
           e.observaciones,
           t.nombre AS tipo,
