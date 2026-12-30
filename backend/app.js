@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { crearValidadorDeOrigen } from "./utils/cors.js";
+import { configurarAuth } from "./middleware/auth.js";
 import registrarSistema from "./routes/sistema.routes.js";
 import registrarUsuarios from "./routes/usuarios.routes.js";
 import registrarCatalogos from "./routes/catalogos.routes.js";
@@ -18,6 +19,8 @@ import crearImportarRouter from "./routes/importar.routes.js";
  */
 export function crearApp({ pool, jwtExpires = "8h", origenesExtra } = {}) {
   const app = express();
+  // auth revisa en la base que la cuenta siga activa
+  configurarAuth({ pool });
   const origenPermitido = crearValidadorDeOrigen(origenesExtra);
 
   app.disable("x-powered-by");

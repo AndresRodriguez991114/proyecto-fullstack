@@ -131,7 +131,7 @@ const cargarCatalogos = async (db) => {
     db.query("SELECT id, nombre, marca_id FROM modelos"),
     db.query("SELECT id, nombre FROM estados"),
     db.query("SELECT id, nombre FROM departamentos"),
-    db.query("SELECT id, email FROM usuarios"),
+    db.query("SELECT id, email, activo FROM usuarios"),
     db.query("SELECT LOWER(TRIM(sn)) AS sn FROM equipos"),
   ]);
   const porNombre = (rows) => new Map(rows.map((r) => [normalizar(r.nombre), r]));
@@ -199,6 +199,7 @@ const revisarFilas = (filas, cat) => {
     const correo = String(datos.usuario || "").trim().toLowerCase();
     const usuario = correo ? cat.usuarios.get(correo) : null;
     if (correo && !usuario) errores.push(`No hay un usuario con el correo "${correo}"`);
+    if (usuario && usuario.activo === false) errores.push(`El usuario "${correo}" está desactivado`);
 
     const fecha = datos.fecha_ingreso ? leerFecha(datos.fecha_ingreso) : null;
     if (fecha === undefined) errores.push(`Fecha no válida: "${datos.fecha_ingreso}" (usa dd/mm/aaaa)`);

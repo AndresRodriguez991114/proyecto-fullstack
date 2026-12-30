@@ -801,6 +801,37 @@
 [data-theme="dark"] .rol-badge.admin { color: #93c5fd; }
 [data-theme="dark"] .rol-badge.usuario { color: #cbd5e1; }
 
+/* Estado del usuario: activo / inactivo (desactivado, sin acceso) */
+.estado-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.estado-badge.activo {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.1);
+  border: 1px solid rgba(22, 163, 74, 0.25);
+}
+
+.estado-badge.inactivo {
+  color: #b91c1c;
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.25);
+}
+
+[data-theme="dark"] .estado-badge.activo { color: #86efac; }
+[data-theme="dark"] .estado-badge.inactivo { color: #fca5a5; }
+
+.users-table tr.fila-inactiva td:not(:last-child) { opacity: 0.6; }
+
+.btn-reactivar { color: #16a34a; }
+.btn-reactivar:hover { background: rgba(22, 163, 74, 0.15); }
+
 .users-panel {
   border-radius: 16px;
   padding: 20px;

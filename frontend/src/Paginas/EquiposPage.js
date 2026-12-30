@@ -1067,11 +1067,14 @@ const validarFormulario = () => {
                     onChange={(e) => setNuevoEquipo({ ...nuevoEquipo, usuario_asignado: e.target.value })}
                   >
                     <option value="">Sin asignar</option>
-                    {usuarios.map(u => (
-                      <option key={u.id} value={u.id}>
-                        {u.nombre} — {u.email}
-                      </option>
-                    ))}
+                    {/* Solo activos; si el equipo ya tenía a un desactivado, se muestra marcado */}
+                    {usuarios
+                      .filter(u => u.activo !== false || String(u.id) === String(nuevoEquipo.usuario_asignado))
+                      .map(u => (
+                        <option key={u.id} value={u.id}>
+                          {u.nombre} — {u.email}{u.activo === false ? " (desactivado)" : ""}
+                        </option>
+                      ))}
                   </select>
                 </div>
 

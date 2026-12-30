@@ -23,9 +23,11 @@ const UsuariosPage = () => {
   const showSuccess = (message) => toast.success(message);
   const showError = (message) => toast.error(message);
 
+  // Solo cuentan los activos (los desactivados no tienen acceso)
   const alCargarUsuarios = useCallback((lista) => {
-    const admins = lista.filter((u) => esRolAdmin(u.rol)).length;
-    setConteo({ total: lista.length, admins, usuarios: lista.length - admins });
+    const activos = lista.filter((u) => u.activo !== false);
+    const admins = activos.filter((u) => esRolAdmin(u.rol)).length;
+    setConteo({ total: activos.length, admins, usuarios: activos.length - admins });
   }, []);
 
   return (

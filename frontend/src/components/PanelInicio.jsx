@@ -74,7 +74,8 @@ const PanelInicio = ({ esAdmin = false }) => {
     if (esAdmin) {
       api
         .get("/usuarios")
-        .then(({ data }) => poner("usuarios", largo(data)))
+        // Solo los activos: los desactivados ya no tienen acceso
+        .then(({ data }) => poner("usuarios", largo(Array.isArray(data) ? data.filter((u) => u.activo !== false) : data)))
         .catch(() => poner("usuarios", "–"));
     } else {
       api

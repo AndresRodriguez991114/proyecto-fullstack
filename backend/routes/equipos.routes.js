@@ -241,6 +241,15 @@ export default function registrarEquipos(app, { pool }) {
     observaciones: String(body?.observaciones ?? "").trim() || null,
   });
 
+  // Asignar un equipo a un usuario desactivado no se permite
+  // (si el equipo ya lo tenía asignado, se puede seguir editando).
+  const usuarioDesactivado = async (db, usuarioId) => {
+    if (!usuarioId) return false;
+    const r = await db.query("SELECT activo FROM usuarios WHERE id = $1", [usuarioId]);
+    return r.rows[0]?.activo === false;
+  };
+  const ERROR_DESACTIVADO = "El usuario seleccionado está desactivado. Elige otro o deja el equipo sin asignar.";
+
   // Un equipo con los nombres de sus catálogos (para comparar antes/después)
   const leerConNombres = async (db, id) => {
     const r = await db.query(
@@ -283,6 +292,14 @@ export default function registrarEquipos(app, { pool }) {
 
     if (!e.serial || !e.sn || !e.estado_id) {
       return res.status(400).json({ error: "serial, sn y estado son obligatorios" });
+    }
+
+    try {
+      if (await usuarioDesactivado(pool, e.usuario_asignado)) {
+        return res.status(400).json({ error: ERROR_DESACTIVADO });
+      }
+    } catch (err) {
+      return responderError(res, err);
     }
 
     const client = await pool.connect();
@@ -338,6 +355,13 @@ export default function registrarEquipos(app, { pool }) {
       if (!antes) {
         await client.query("ROLLBACK");
         return res.status(404).json({ error: "Equipo no encontrado" });
+      }
+
+      const actual = await client.query("SELECT usuario_asignado FROM equipos WHERE id = $1", [id]);
+      const cambiaUsuario = Number(actual.rows[0]?.usuario_asignado) !== Number(e.usuario_asignado);
+      if (cambiaUsuario && (await usuarioDesactivado(client, e.usuario_asignado))) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: ERROR_DESACTIVADO });
       }
 
       const result = await client.query(

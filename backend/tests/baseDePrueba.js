@@ -33,7 +33,7 @@ export function crearBaseDePrueba() {
       marca_id INT REFERENCES marcas(id), tipo_id INT REFERENCES tipos_de_equipos(id));
     CREATE TABLE departamentos (id SERIAL PRIMARY KEY, nombre TEXT);
     CREATE TABLE usuarios (id SERIAL PRIMARY KEY, nombre TEXT, email TEXT UNIQUE, password TEXT,
-      rol VARCHAR(20) CHECK (rol IN ('usuario','administrador')));
+      rol VARCHAR(20) CHECK (rol IN ('usuario','administrador')), activo BOOLEAN NOT NULL DEFAULT true);
     CREATE TABLE equipos (id SERIAL PRIMARY KEY, serial TEXT NOT NULL,
       tipo_id INT REFERENCES tipos_de_equipos(id), marca_id INT REFERENCES marcas(id),
       modelo_id INT REFERENCES modelos(id), sn VARCHAR(100) NOT NULL UNIQUE,

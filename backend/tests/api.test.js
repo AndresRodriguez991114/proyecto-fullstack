@@ -115,11 +115,72 @@ test("el admin crea, valida, edita y borra usuarios", async () => {
 
   r = await pedir("PUT", "/api/usuarios/1", { token: adm, body: { nombre: "Admin", email: "admin@x.com", rol: "usuario" } });
   assert.equal(r.status, 400, "no puede quitarse su propio rol");
-  assert.equal((await pedir("DELETE", "/api/usuarios/1", { token: adm })).status, 400, "no puede borrarse a sí mismo");
+  assert.equal((await pedir("DELETE", "/api/usuarios/1", { token: adm })).status, 400, "no puede desactivarse a sí mismo");
 
-  const usuarios = (await pedir("GET", "/api/usuarios", { token: adm })).datos;
+  // "Eliminar" ya no borra: desactiva (el usuario sigue en la lista)
+  let usuarios = (await pedir("GET", "/api/usuarios", { token: adm })).datos;
   const nuevo = usuarios.find((u) => u.email === "nuevo@x.com");
+  assert.equal(nuevo.activo, true);
   assert.equal((await pedir("DELETE", `/api/usuarios/${nuevo.id}`, { token: adm })).status, 200);
+  usuarios = (await pedir("GET", "/api/usuarios", { token: adm })).datos;
+  assert.equal(usuarios.find((u) => u.email === "nuevo@x.com").activo, false);
+});
+
+test("desactivar un usuario le quita el acceso; reactivarlo se lo devuelve", async () => {
+  await pedir("POST", "/api/usuarios", {
+    token: adm, body: { nombre: "Luis", email: "luis@x.com", password: "clave123", rol: "usuario" },
+  });
+  const luisToken = (await login("luis@x.com")).datos.token;
+  const luis = (await pedir("GET", "/api/usuarios", { token: adm })).datos.find((u) => u.email === "luis@x.com");
+
+  // Tiene historial: antes esto impedía borrarlo
+  let r = await pedir("POST", "/api/equipos", {
+    token: luisToken, body: { serial: "L1", sn: "SN-LUIS", estado_id: 1, usuario_asignado: luis.id },
+  });
+  assert.equal(r.status, 200);
+  const equipoId = r.datos.equipo.id;
+  assert.equal((await pedir("GET", "/api/equipos", { token: luisToken })).status, 200);
+
+  assert.equal((await pedir("PATCH", `/api/usuarios/${luis.id}/activo`, { token: ana, body: { activo: false } })).status, 403);
+  assert.equal((await pedir("PATCH", `/api/usuarios/${luis.id}/activo`, { token: adm, body: {} })).status, 400);
+  assert.equal((await pedir("PATCH", "/api/usuarios/1/activo", { token: adm, body: { activo: false } })).status, 400);
+  r = await pedir("PATCH", `/api/usuarios/${luis.id}/activo`, { token: adm, body: { activo: false } });
+  assert.equal(r.status, 200);
+
+  // Su token sigue sin vencer, pero ya no sirve; y no puede volver a entrar
+  r = await pedir("GET", "/api/equipos", { token: luisToken });
+  assert.equal(r.status, 401);
+  assert.match(r.datos.message, /desactivada/);
+  r = await login("luis@x.com");
+  assert.equal(r.status, 403);
+  assert.match(r.datos.message, /desactivada/);
+  assert.equal((await login("luis@x.com", "mala")).status, 401, "con clave mala no revela que está desactivada");
+
+  // El historial conserva su nombre
+  assert.equal((await historialDe(equipoId))[0].usuario, "Luis");
+
+  // No se le pueden asignar equipos nuevos, pero el que ya tenía se puede editar
+  r = await pedir("POST", "/api/equipos", { token: ana, body: { serial: "L2", sn: "SN-LUIS-2", estado_id: 1, usuario_asignado: luis.id } });
+  assert.equal(r.status, 400);
+  assert.match(r.datos.error, /desactivado/);
+  r = await pedir("PUT", `/api/equipos/${equipoId}`, {
+    token: ana, body: { serial: "L1", sn: "SN-LUIS", estado_id: 1, usuario_asignado: luis.id, observaciones: "ok" },
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.datos));
+
+  r = await pedir("PATCH", `/api/usuarios/${luis.id}/activo`, { token: adm, body: { activo: true } });
+  assert.equal(r.status, 200);
+  assert.equal((await pedir("GET", "/api/equipos", { token: luisToken })).status, 200);
+  assert.equal((await login("luis@x.com")).status, 200);
+});
+
+test("un administrador no se puede desactivar", async () => {
+  await pedir("POST", "/api/usuarios", {
+    token: adm, body: { nombre: "Jefa", email: "jefa@x.com", password: "clave123", rol: "administrador" },
+  });
+  const jefa = (await pedir("GET", "/api/usuarios", { token: adm })).datos.find((u) => u.email === "jefa@x.com");
+  const r = await pedir("PATCH", `/api/usuarios/${jefa.id}/activo`, { token: adm, body: { activo: false } });
+  assert.equal(r.status, 403);
 });
 
 test("cambiar mi contraseña", async () => {

@@ -1,6 +1,6 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import { auth, soloAdmin, esAdmin } from "../middleware/auth.js";
+import { auth, soloAdmin, esAdmin, olvidarUsuario } from "../middleware/auth.js";
 import { responderError } from "../utils/errores.js";
 import { claveLogin, minutosBloqueado, registrarFalloLogin, fallosLogin } from "../utils/limiteLogin.js";
 
@@ -64,7 +64,7 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
       }
 
       const result = await pool.query(
-        "SELECT id, nombre, email, rol, password FROM usuarios WHERE email = $1",
+        "SELECT id, nombre, email, rol, password, activo FROM usuarios WHERE email = $1",
         [email]
       );
 
@@ -77,6 +77,11 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
       }
 
       fallosLogin.delete(clave);
+
+      // Se avisa solo con la contraseña correcta, para no revelar qué cuentas existen
+      if (user.activo === false) {
+        return res.status(403).json({ message: "Tu cuenta está desactivada. Habla con un administrador." });
+      }
 
       // 🟢 GENERAR TOKEN JWT
       const token = jwt.sign(
@@ -160,11 +165,13 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
 
   // -------------------------------------------------------------
   //     🟢 LISTAR USUARIOS (PROTEGIDO)
+  //     Incluye los desactivados (activo = false) para poder reactivarlos
+  //     y para mostrar a quién estaba asignado un equipo.
   // -------------------------------------------------------------
   app.get("/api/usuarios", auth, async (req, res) => {
     try {
       const result = await pool.query(
-        "SELECT id, nombre, email, rol FROM usuarios ORDER BY id ASC"
+        "SELECT id, nombre, email, rol, activo FROM usuarios ORDER BY activo DESC, id ASC"
       );
       res.json(result.rows);
     } catch (err) {
@@ -219,41 +226,47 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
   });
 
   // -------------------------------------------------------------
-  //     🔒 ELIMINAR USUARIO (SOLO ADMINISTRADOR)
+  //     🔒 ACTIVAR / DESACTIVAR USUARIO (SOLO ADMINISTRADOR)
+  //     Los usuarios no se borran: su historial y sus equipos
+  //     asignados apuntan a ellos. Desactivado = no puede entrar.
   // -------------------------------------------------------------
-  app.delete("/api/usuarios/:id", auth, soloAdmin, async (req, res) => {
+  const cambiarActivo = async (req, res, activo) => {
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ error: "Usuario inválido" });
       }
 
-      if (id === Number(req.user.id)) {
-        return res.status(400).json({ error: "No puedes eliminar tu propio usuario" });
+      if (!activo && id === Number(req.user.id)) {
+        return res.status(400).json({ error: "No puedes desactivar tu propio usuario" });
       }
 
       const check = await pool.query("SELECT id, rol FROM usuarios WHERE id = $1", [id]);
-
       if (check.rows.length === 0) {
         return res.status(404).json({ error: "Usuario no encontrado" });
       }
 
-      // Prohibir borrar administradores
-      if (esAdmin(check.rows[0])) {
-        return res.status(403).json({ error: "No puedes eliminar un administrador" });
+      // Un administrador no se desactiva: primero hay que quitarle el rol
+      if (!activo && esAdmin(check.rows[0])) {
+        return res.status(403).json({ error: "No puedes desactivar un administrador. Quítale primero el rol." });
       }
 
-      await pool.query("DELETE FROM usuarios WHERE id = $1", [id]);
+      await pool.query("UPDATE usuarios SET activo = $1 WHERE id = $2", [activo, id]);
+      olvidarUsuario(id); // que el cambio aplique ya, no en 30 s
 
-      res.json({ msg: "Usuario eliminado correctamente" });
-
+      res.json({ msg: activo ? "Usuario reactivado" : "Usuario desactivado" });
     } catch (err) {
-      if (err.code === "23503") {
-        return res.status(409).json({
-          error: "No se puede eliminar: el usuario tiene equipos asignados o registros en el historial."
-        });
-      }
       responderError(res, err);
     }
+  };
+
+  app.patch("/api/usuarios/:id/activo", auth, soloAdmin, (req, res) => {
+    if (typeof req.body?.activo !== "boolean") {
+      return res.status(400).json({ error: "Indica si el usuario queda activo (true o false)" });
+    }
+    return cambiarActivo(req, res, req.body.activo);
   });
+
+  // Compatibilidad: "eliminar" un usuario ahora lo desactiva
+  app.delete("/api/usuarios/:id", auth, soloAdmin, (req, res) => cambiarActivo(req, res, false));
 }
