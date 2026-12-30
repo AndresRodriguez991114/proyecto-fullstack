@@ -88,7 +88,7 @@ export function crearBaseDePrueba() {
     });
   };
 
-  // pg-mem tampoco soporta LOCK TABLE: en pruebas se ignora
+  // pg-mem tampoco soporta LOCK TABLE (se ignora) ni BEGIN con nivel de aislamiento
   class PoolDePrueba extends Pool {
     query(sql, params, ...rest) {
       return conCodigo(super.query(traducir(sql, params), params, ...rest));
@@ -97,7 +97,9 @@ export function crearBaseDePrueba() {
       const client = await super.connect();
       const original = client.query.bind(client);
       client.query = (sql, ...rest) =>
-        typeof sql === "string" && /^\s*LOCK TABLE/i.test(sql)
+        typeof sql === "string" && /^BEGIN ISOLATION/i.test(sql)
+          ? original("BEGIN")
+          : typeof sql === "string" && /^\s*LOCK TABLE/i.test(sql)
           ? Promise.resolve({ rows: [] })
           : conCodigo(original(traducir(sql, rest[0]), ...rest));
       return client;

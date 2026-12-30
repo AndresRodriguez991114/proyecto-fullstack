@@ -10,6 +10,7 @@ import registrarProcesos from "./routes/procesos.routes.js";
 import registrarEquipos from "./routes/equipos.routes.js";
 import registrarHistorial from "./routes/historial.routes.js";
 import registrarDiademas from "./routes/diademas.routes.js";
+import registrarCopia from "./routes/copia.routes.js";
 import crearReportesRouter from "./routes/reportes.routes.js";
 import crearImportarRouter from "./routes/importar.routes.js";
 
@@ -19,7 +20,7 @@ import crearImportarRouter from "./routes/importar.routes.js";
  */
 export function crearApp({ pool, jwtExpires = "8h", origenesExtra } = {}) {
   const app = express();
-  // auth revisa en la base que la cuenta siga activa
+  // auth revisa en la base que la cuenta siga activa y con qué rol
   configurarAuth({ pool });
   const origenPermitido = crearValidadorDeOrigen(origenesExtra);
 
@@ -58,6 +59,7 @@ export function crearApp({ pool, jwtExpires = "8h", origenesExtra } = {}) {
   registrarDiademas(app, { pool });
   registrarEquipos(app, { pool });
   registrarHistorial(app, { pool });
+  registrarCopia(app, { pool });
 
   // Ruta inexistente
   app.use((req, res) => res.status(404).json({ error: "Ruta no encontrada" }));

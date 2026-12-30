@@ -215,6 +215,8 @@ export default function registrarUsuarios(app, { pool, jwtExpires = "8h" }) {
         return res.status(404).json({ error: "Usuario no encontrado" });
       }
 
+      olvidarUsuario(id); // que un cambio de rol aplique ya, no en 30 s
+
       res.json({ msg: "Usuario actualizado correctamente" });
 
     } catch (err) {

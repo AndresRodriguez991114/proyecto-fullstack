@@ -328,6 +328,7 @@
 .config-shortcut svg{
 
     color:#d4af37;
+    flex-shrink:0;
 
 }
 /*==================================

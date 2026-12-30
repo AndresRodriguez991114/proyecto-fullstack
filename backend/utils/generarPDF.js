@@ -107,7 +107,7 @@ function generarPDF(res, titulo, columnas, datos) {
 
   // Pie de página
   doc.fontSize(8).fillColor("#999999").text(`Total de registros: ${datos.length}`, { align: "center", opacity: 0.7 });
-  doc.text("Cloud + Inventory © 2025", { align: "center", opacity: 0.7 });
+  doc.text(`Cloud + Inventory © ${new Date().getFullYear()}`, { align: "center", opacity: 0.7 });
 
   doc.end();
 }

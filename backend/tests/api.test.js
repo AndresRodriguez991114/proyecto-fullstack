@@ -218,6 +218,24 @@ test("un administrador no se puede desactivar ni eliminar", async () => {
   assert.equal((await pedir("DELETE", `/api/usuarios/${jefa.id}`, { token: adm })).status, 403, "ni se elimina");
 });
 
+test("cambiar el rol aplica de inmediato, sin volver a iniciar sesión", async () => {
+  const datos = { nombre: "Eva", email: "eva@x.com" };
+  await pedir("POST", "/api/usuarios", { token: adm, body: { ...datos, password: "clave123", rol: "administrador" } });
+  const eva = (await login("eva@x.com")).datos;
+  const crearMarca = (nombre) => pedir("POST", "/api/marcas", { token: adm, body: { nombre } });
+  const borrar = (id) => pedir("DELETE", `/api/marcas/${id}`, { token: eva.token });
+  const cambiarRol = (rol) => pedir("PUT", `/api/usuarios/${eva.user.id}`, { token: adm, body: { ...datos, rol } });
+
+  const una = (await crearMarca("Rol1")).datos.id;
+  const otra = (await crearMarca("Rol2")).datos.id;
+
+  assert.equal((await borrar(una)).status, 200);
+  assert.equal((await cambiarRol("usuario")).status, 200);
+  assert.equal((await borrar(otra)).status, 403, "el token viejo ya no es de administrador");
+  assert.equal((await cambiarRol("administrador")).status, 200);
+  assert.equal((await borrar(otra)).status, 200);
+});
+
 test("cambiar mi contraseña", async () => {
   await pedir("POST", "/api/usuarios", {
     token: adm, body: { nombre: "Pepe", email: "pepe@x.com", password: "inicial1", rol: "usuario" },
@@ -349,6 +367,38 @@ test("catálogos: un usuario normal crea, pero no edita ni elimina", async () =>
     assert.equal((await pedir("PUT", deUno, { token: adm, body })).status, 200, catalogo);
     assert.equal((await pedir("DELETE", deUno, { token: adm })).status, 200, catalogo);
   }
+});
+
+/* ---------------- Copia completa y reportes ---------------- */
+
+test("copia completa: solo administradores, con todo y sin contraseñas", async () => {
+  assert.equal((await pedir("GET", "/api/copia-completa")).status, 401);
+  assert.equal((await pedir("GET", "/api/copia-completa", { token: ana })).status, 403);
+
+  const creada = await pedir("POST", "/api/diademas", {
+    token: ana, body: { serial: "D-COPIA", fecha_recepcion: "2026-01-15" },
+  });
+  assert.ok(creada.status < 300, JSON.stringify(creada.datos));
+
+  const r = await pedir("GET", "/api/copia-completa", { token: adm });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+
+  for (const tabla of ["estados", "tipos", "marcas", "modelos", "departamentos", "usuarios", "equipos", "historial", "diademas"]) {
+    assert.ok(r.datos[tabla]?.length > 0, tabla);
+  }
+  const equipos = (await pedir("GET", "/api/equipos", { token: adm })).datos;
+  assert.equal(r.datos.equipos.length, equipos.length);
+  assert.equal(r.datos.diademas.find((d) => d.serial === "D-COPIA").fecha_recepcion, "2026-01-15");
+  assert.doesNotMatch(JSON.stringify(r.datos), /password|\$2b\$/);
+
+  await pool.query("DELETE FROM diademas WHERE serial = 'D-COPIA'");
+});
+
+test("reporte en PDF", async () => {
+  const r = await pedir("GET", "/api/reportes/equipos?formato=pdf", { token: ana });
+  assert.equal(r.status, 200);
+  assert.equal(r.datos.subarray(0, 5).toString(), "%PDF-");
 });
 
 /* ---------------- Importar ---------------- */
