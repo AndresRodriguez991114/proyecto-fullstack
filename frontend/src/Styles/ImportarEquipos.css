@@ -39,6 +39,46 @@
   line-height: 1.6;
 }
 
+.importar-ayuda {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+
+.importar-cambios h3,
+.importar-vista h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.importar-cambios ul {
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.importar-cambios li {
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
+.importar-cambios li + li {
+  border-top: 1px solid var(--card-border);
+}
+
+.importar-sn {
+  margin-left: 4px;
+  opacity: 0.7;
+}
+
 .importar-link {
   display: inline-flex;
   align-items: center;
@@ -90,7 +130,7 @@
 
 .importar-cifras {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 10px;
 }
 
@@ -114,6 +154,10 @@
 
 .importar-cifras .ok strong {
   color: #16a34a;
+}
+
+.importar-cifras .cambia strong {
+  color: var(--morado);
 }
 
 .importar-cifras .mal strong {

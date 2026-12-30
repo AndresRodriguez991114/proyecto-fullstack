@@ -627,7 +627,7 @@ test("importar Excel: revisa, importa las válidas y deja historial", async () =
     "Correo del usuario asignado", "Proveedor", "Fecha de ingreso", "Observaciones"]);
   hoja.addRow(["I1", "IMP-1", "laptop", "Asus", "Zenbook", "", "Bodega", "ana@x.com", "", "15/01/2026", ""]);
   hoja.addRow(["I2", "IMP-2", "Laptop", "asus", "zenbook", "reparación", "bodega", "", "", "", ""]);
-  hoja.addRow(["I3", "SN-001", "Laptop", "", "", "", "", "", "", "", ""]);
+  hoja.addRow(["", "IMP-3", "Laptop", "", "", "", "", "", "", "", ""]);
   hoja.addRow(["I4", "IMP-1", "Laptop", "", "", "", "", "", "", "", ""]);
   hoja.addRow(["I5", "IMP-5", "Tablet", "", "", "", "", "", "", "", ""]);
   hoja.addRow(["I6", "IMP-6", "", "", "X1", "", "", "nadie@x.com", "", "31/02/2026", ""]);
@@ -656,6 +656,92 @@ test("importar Excel: revisa, importa las válidas y deja historial", async () =
   r = await pedir("POST", "/api/importar/equipos", { token: ana, body: { archivo: Buffer.from("no").toString("base64") } });
   assert.equal(r.status, 400);
   assert.equal((await pedir("POST", "/api/importar/equipos", { body: { archivo } })).status, 401);
+});
+
+// Sube filas (la primera son los encabezados) y devuelve la respuesta
+const subirFilas = async (filas, confirmar = false) => {
+  const libro = new ExcelJS.Workbook();
+  libro.addWorksheet("Equipos").addRows(filas);
+  const archivo = Buffer.from(await libro.xlsx.writeBuffer()).toString("base64");
+  return pedir("POST", "/api/importar/equipos", { token: ana, body: { archivo, confirmar } });
+};
+const equipoPorSn = async (sn) =>
+  (await pedir("GET", "/api/equipos", { token: ana })).datos.find((e) => e.sn === sn);
+
+test("importar Excel: actualiza los equipos que ya existen", async () => {
+  const titulos = ["Serial", "S/N", "Tipo", "Marca", "Modelo", "Estado", "Departamento", "Usuario", "Proveedor", "Garantía hasta"];
+  await subirFilas([titulos, ["U1", "UPD-1", "Laptop", "Dell", "Latitude 5420", "Mantenimiento", "Ventas", "ana@x.com", "ACME", "10/02/2027"],
+    ["U2", "UPD-2", "Laptop", "Dell", "", "", "", "", "", ""]], true);
+  const antes = await equipoPorSn("UPD-1");
+
+  const filas = [titulos,
+    ["", " upd-1 ", "", "dell", "", "", "sistemas", "ANA", "", ""],           // solo cambia el departamento
+    ["U2", "UPD-2", "laptop", "", "Modelo Nuevo", "", "", "", "", "01/03/2027"], // modelo nuevo con la marca actual
+    ["", "UPD-NUEVO", "", "", "", "", "", "", "", ""]];                        // nuevo sin serial: error
+  let r = await subirFilas(filas);
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.datos.nuevosEquipos, r.datos.actualizar, r.datos.sinCambios, r.datos.conErrores], [0, 2, 0, 1]);
+  assert.deepEqual(r.datos.cambios.map((c) => c.cambios), [
+    ["Departamento: Ventas → Sistemas"],
+    ["Modelo: (vacío) → Modelo Nuevo", "Garantía hasta: (vacío) → 2027-03-01"],
+  ]);
+  assert.deepEqual(r.datos.nuevos.modelos, ["Dell Modelo Nuevo"]);
+  assert.equal((await equipoPorSn("UPD-1")).departamento, "Ventas", "revisar no guarda nada");
+
+  r = await subirFilas(filas, true);
+  assert.equal(r.status, 201);
+  assert.equal(r.datos.importados, 2);
+  const u1 = await equipoPorSn("UPD-1");
+  assert.deepEqual({ ...u1, departamento: "", departamento_id: 0 }, { ...antes, departamento: "", departamento_id: 0 },
+    "las celdas vacías no borran nada");
+  assert.equal(u1.departamento, "Sistemas");
+  assert.equal((await equipoPorSn("UPD-2")).modelo, "Modelo Nuevo");
+  const [h] = (await historialDe(u1.id)).filter((x) => x.accion === "EQUIPO EDITADO");
+  assert.equal(h.comentario, "Actualizado desde Excel (fila 2)\nDepartamento: Ventas → Sistemas");
+
+  // Repetir el archivo ya no cambia nada
+  r = await subirFilas(filas.slice(0, 3), true);
+  assert.equal(r.status, 400);
+  assert.equal(r.datos.sinCambios, 2);
+  assert.match(r.datos.error, /al día/);
+});
+
+test("importar Excel: errores al actualizar y archivos que no son de equipos", async () => {
+  let r = await subirFilas([["S/N", "Marca", "Usuario", "Estado"],
+    ["SN-001", "Dell", "", ""], ["SN-002", "", "Nadie", ""], ["SN-003", "", "", "Roto"], ["sn-003", "", "", ""]]);
+  assert.equal(r.datos.actualizar, 0);
+  const errores = r.datos.errores.map((e) => e.errores.join());
+  assert.match(errores[0], /escribe también el modelo/);
+  assert.match(errores[1], /correo o nombre "Nadie"/);
+  assert.match(errores[2], /estado "Roto" no existe/);
+  assert.match(errores[3], /repetido/);
+
+  assert.equal((await subirFilas([["Serial", "Marca"], ["X", "Dell"]])).status, 400);
+  r = await subirFilas([["S/N", "Estado Final", "Fecha", "Usuario"], ["SN-001", "Activo", "01/01/2026", "Ana"]]);
+  assert.equal(r.status, 400);
+  assert.match(r.datos.error, /reporte de reparaciones/);
+});
+
+test("importar Excel: el archivo exportado desde Equipos se puede completar y subir", async () => {
+  const r = await pedir("GET", "/api/reportes/equipos?formato=excel", { token: ana });
+  const libro = new ExcelJS.Workbook();
+  await libro.xlsx.load(r.datos);
+  const subir = async (confirmar) => pedir("POST", "/api/importar/equipos", {
+    token: ana, body: { archivo: Buffer.from(await libro.xlsx.writeBuffer()).toString("base64"), confirmar },
+  });
+
+  let s = await subir(false);
+  assert.equal(s.status, 200);
+  assert.deepEqual([s.datos.validas, s.datos.conErrores], [0, 0], JSON.stringify([s.datos.errores, s.datos.cambios]));
+  assert.ok(s.datos.sinCambios >= 4);
+
+  const hoja = libro.worksheets[0];
+  hoja.eachRow((fila) => {
+    if (fila.values.includes("SN-004")) fila.getCell(12).value = "Proveedor Excel";
+  });
+  s = await subir(true);
+  assert.equal(s.status, 201);
+  assert.deepEqual(s.datos.cambios.map((c) => [c.sn, c.cambios]), [["SN-004", ["Proveedor: (vacío) → Proveedor Excel"]]]);
 });
 
 test("plantilla de importación", async () => {

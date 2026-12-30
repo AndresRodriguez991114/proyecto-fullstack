@@ -15,10 +15,29 @@ const leerBase64 = (archivo) =>
     lector.readAsDataURL(archivo);
   });
 
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+// "3 equipos nuevos y 2 equipos actualizados", según lo que haya
+const textoResultado = ({ nuevosEquipos, actualizar, conErrores }) => {
+  const partes = [];
+  if (nuevosEquipos) partes.push(plural(nuevosEquipos, "equipo nuevo", "equipos nuevos"));
+  if (actualizar) partes.push(plural(actualizar, "equipo actualizado", "equipos actualizados"));
+  const omitidas = conErrores ? ` (se ${conErrores === 1 ? "omitió 1 fila" : `omitieron ${conErrores} filas`} con errores)` : "";
+  return `${partes.join(" y ")}${omitidas}.`;
+};
+
+const textoBoton = ({ validas, nuevosEquipos, actualizar }) => {
+  if (!validas) return "Nada que guardar";
+  if (!actualizar) return `Importar ${plural(nuevosEquipos, "equipo", "equipos")}`;
+  if (!nuevosEquipos) return `Actualizar ${plural(actualizar, "equipo", "equipos")}`;
+  return `Importar ${nuevosEquipos} y actualizar ${actualizar}`;
+};
+
 /**
  * Importar equipos desde Excel en dos pasos:
  *  1. Se elige el archivo → el servidor lo revisa sin guardar nada.
- *  2. Se muestra el resumen (válidas, errores, qué se creará) → confirmar.
+ *  2. Se muestra el resumen (nuevos, cambios, errores, qué se creará) → confirmar.
+ * Si el S/N ya existe, el equipo se actualiza con las celdas que vengan llenas.
  */
 const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
   const toast = useToast();
@@ -45,7 +64,7 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
   };
 
   const enviar = (base64, confirmar) =>
-    api.post("/importar/equipos", { archivo: base64, confirmar }, { timeout: 60000 });
+    api.post("/importar/equipos", { archivo: base64, confirmar }, { timeout: confirmar ? 300000 : 60000 });
 
   const elegirArchivo = async (e) => {
     const f = e.target.files?.[0];
@@ -83,15 +102,11 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
     setCargando(true);
     try {
       const { data } = await enviar(archivo.base64, true);
-      toast.success(
-        `Se importaron ${data.importados} equipo${data.importados === 1 ? "" : "s"}` +
-          (data.conErrores ? ` (se omitieron ${data.conErrores} con errores).` : "."),
-        { titulo: "Importación lista" }
-      );
+      toast.success(textoResultado(data), { titulo: "Importación lista" });
       onImportado();
       onCerrar();
     } catch (err) {
-      setError(err.response?.data?.error || "No se pudo importar. No se guardó ningún equipo.");
+      setError(err.response?.data?.error || "No se pudo importar. Revisa la lista antes de intentarlo de nuevo.");
       if (err.response?.data?.total) setResumen(err.response.data);
     } finally {
       setCargando(false);
@@ -111,7 +126,7 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="importar-cabecera">
-          <h2 id="importar-titulo">Importar equipos desde Excel</h2>
+          <h2 id="importar-titulo">Importar o actualizar equipos desde Excel</h2>
           <button className="importar-cerrar" onClick={onCerrar} disabled={cargando} aria-label="Cerrar">
             <X size={18} />
           </button>
@@ -124,8 +139,12 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
               <Download size={15} /> Descargar plantilla
             </button>
           </li>
-          <li>Sube el archivo: lo reviso antes de guardar nada.</li>
+          <li>Sube el archivo: antes de guardar verás qué se agrega y qué cambia.</li>
         </ol>
+        <p className="importar-ayuda">
+          Si el S/N ya existe, ese equipo se actualiza; las celdas vacías no borran nada. También
+          puedes exportar el Excel desde Equipos, completarlo y subirlo aquí.
+        </p>
 
         <input
           ref={inputRef}
@@ -155,13 +174,17 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
         {resumen && (
           <div className="importar-resumen">
             <div className="importar-cifras">
-              <div>
-                <strong>{resumen.total}</strong>
-                <span>filas</span>
-              </div>
               <div className="ok">
-                <strong>{resumen.validas}</strong>
-                <span>listas</span>
+                <strong>{resumen.nuevosEquipos}</strong>
+                <span>nuevos</span>
+              </div>
+              <div className="cambia">
+                <strong>{resumen.actualizar}</strong>
+                <span>a actualizar</span>
+              </div>
+              <div>
+                <strong>{resumen.sinCambios}</strong>
+                <span>sin cambios</span>
               </div>
               <div className={resumen.conErrores ? "mal" : ""}>
                 <strong>{resumen.conErrores}</strong>
@@ -187,7 +210,7 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
               <div className="importar-errores">
                 <div className="importar-errores-titulo">
                   <AlertTriangle size={16} />
-                  Estas filas no se importarán (corrígelas y vuelve a subir el archivo si las necesitas):
+                  Estas filas no se guardarán (corrígelas y vuelve a subir el archivo si las necesitas):
                 </div>
                 <ul>
                   {resumen.errores.slice(0, 50).map((e) => (
@@ -203,8 +226,28 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
               </div>
             )}
 
-            {resumen.vista?.length > 0 && (
+            {resumen.cambios.length > 0 && (
+              <div className="importar-cambios">
+                <h3>Equipos que se actualizarán</h3>
+                <ul>
+                  {resumen.cambios.map((c) => (
+                    <li key={c.fila}>
+                      <strong>{c.serial}</strong> <span className="importar-sn">{c.sn}</span>
+                      {c.cambios.map((texto) => (
+                        <div key={texto}>{texto}</div>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+                {resumen.actualizar > resumen.cambios.length && (
+                  <p className="importar-mas">Y {resumen.actualizar - resumen.cambios.length} más…</p>
+                )}
+              </div>
+            )}
+
+            {resumen.vista.length > 0 && (
               <div className="importar-vista">
+                <h3>Equipos nuevos</h3>
                 <table>
                   <thead>
                     <tr>
@@ -227,8 +270,8 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
                     ))}
                   </tbody>
                 </table>
-                {resumen.validas > resumen.vista.length && (
-                  <p className="importar-mas">Y {resumen.validas - resumen.vista.length} más…</p>
+                {resumen.nuevosEquipos > resumen.vista.length && (
+                  <p className="importar-mas">Y {resumen.nuevosEquipos - resumen.vista.length} más…</p>
                 )}
               </div>
             )}
@@ -241,9 +284,9 @@ const ImportarEquiposModal = ({ onCerrar, onImportado }) => {
           disabled={!resumen || resumen.validas === 0 || cargando}
         >
           {cargando && resumen
-            ? "Importando…"
-            : resumen?.validas
-            ? `Importar ${resumen.validas} equipo${resumen.validas === 1 ? "" : "s"}`
+            ? "Guardando…"
+            : resumen
+            ? textoBoton(resumen)
             : "Importar"}
         </button>
         <button className="equipos-btn-close" onClick={onCerrar} disabled={cargando}>

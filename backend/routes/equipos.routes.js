@@ -1,6 +1,7 @@
 import { auth, soloAdmin, esAdmin } from "../middleware/auth.js";
 import { responderError } from "../utils/errores.js";
 import { registrarActividad } from "../utils/actividad.js";
+import { anotarEdicion, describirCambios, leerConNombres } from "../utils/cambiosEquipo.js";
 import { diaValido, hoy, sumarDias } from "../utils/fechas.js";
 import generarActa from "../utils/generarActa.js";
 import generarEtiquetas from "../utils/generarEtiquetas.js";
@@ -332,41 +333,6 @@ export default function registrarEquipos(app, { pool, origenPermitido = () => fa
   };
   const ERROR_DESACTIVADO = "El usuario seleccionado está desactivado. Elige otro o deja el equipo sin asignar.";
 
-  // Un equipo con los nombres de sus catálogos (para comparar antes/después)
-  const leerConNombres = async (db, id) => {
-    const r = await db.query(
-      `SELECT e.serial, e.sn, e.proveedor, e.observaciones,
-              TO_CHAR(e.fecha_ingreso, 'YYYY-MM-DD') AS fecha_ingreso,
-              TO_CHAR(e.garantia_hasta, 'YYYY-MM-DD') AS garantia_hasta, u.email AS usuario_email,
-              t.nombre AS tipo, m.nombre AS marca, mo.nombre AS modelo,
-              d.nombre AS departamento, es.nombre AS estado, u.nombre AS usuario
-       FROM equipos e
-       LEFT JOIN tipos_de_equipos t ON e.tipo_id = t.id
-       LEFT JOIN marcas m ON e.marca_id = m.id
-       LEFT JOIN modelos mo ON e.modelo_id = mo.id
-       LEFT JOIN departamentos d ON e.departamento_id = d.id
-       LEFT JOIN estados es ON e.estado_id = es.id
-       LEFT JOIN usuarios u ON e.usuario_asignado = u.id
-       WHERE e.id = $1`,
-      [id]
-    );
-    return r.rows[0] || null;
-  };
-
-  const CAMPOS = [
-    ["serial", "Serial"], ["sn", "S/N"], ["tipo", "Tipo"], ["marca", "Marca"],
-    ["modelo", "Modelo"], ["estado", "Estado"], ["departamento", "Departamento"],
-    ["usuario", "Usuario asignado"], ["proveedor", "Proveedor"],
-    ["fecha_ingreso", "Fecha de ingreso"], ["garantia_hasta", "Garantía hasta"],
-    ["observaciones", "Observaciones"],
-  ];
-
-  // "Departamento: Ventas → Sistemas" por cada campo que cambió
-  const describirCambios = (antes, despues) =>
-    CAMPOS.filter(([k]) => (antes[k] ?? "") !== (despues[k] ?? "")).map(
-      ([k, etiqueta]) => `${etiqueta}: ${antes[k] || "(vacío)"} → ${despues[k] || "(vacío)"}`
-    );
-
   // Acciones del historial que solo registran altas y ediciones
   const ACCIONES_ADMINISTRATIVAS = ["EQUIPO REGISTRADO", "EQUIPO IMPORTADO", "EQUIPO EDITADO"];
   const LISTA_ADMINISTRATIVAS = ACCIONES_ADMINISTRATIVAS.map((a) => `'${a}'`).join(", "); // constantes
@@ -466,27 +432,9 @@ export default function registrarEquipos(app, { pool, origenPermitido = () => fa
       const cambios = describirCambios(antes, await leerConNombres(client, id));
 
       if (cambios.length > 0) {
-        // Ediciones seguidas del mismo usuario (menos de 1 min) se juntan en un
-        // solo registro: el historial descarta duplicados dentro de ese tiempo.
-        const reciente = await client.query(
-          `UPDATE historial
-           SET comentario = comentario || E'\\n' || $3, fecha = NOW(), estado_final_id = $4
-           WHERE id = (
-             SELECT id FROM historial
-             WHERE equipo_id = $1 AND usuario_id = $2 AND accion = 'EQUIPO EDITADO'
-               AND fecha > NOW() - INTERVAL '60 seconds'
-             ORDER BY fecha DESC LIMIT 1
-           )
-           RETURNING id`,
-          [id, req.user.id, cambios.join("\n"), e.estado_id]
-        );
-        if (reciente.rows.length === 0) {
-          await client.query(
-            `INSERT INTO historial (equipo_id, usuario_id, accion, estado_final_id, comentario)
-             VALUES ($1, $2, 'EQUIPO EDITADO', $3, $4)`,
-            [id, req.user.id, e.estado_id, cambios.join("\n")]
-          );
-        }
+        await anotarEdicion(client, {
+          equipoId: id, usuarioId: req.user.id, estadoId: e.estado_id, texto: cambios.join("\n"),
+        });
       }
 
       await client.query("COMMIT");
