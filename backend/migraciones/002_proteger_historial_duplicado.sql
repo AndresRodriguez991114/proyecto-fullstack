@@ -10,7 +10,8 @@
 -- Así no vuelven a aparecer duplicados aunque en el futuro algún
 -- endpoint nuevo olvide validar, o el servidor desplegado sea viejo.
 --
--- Es seguro ejecutarlo más de una vez.
+-- Se aplica sola al arrancar el backend (ver utils/migraciones.js).
+-- Es segura en una base donde ya existía el trigger: lo reemplaza igual.
 -- =============================================================
 
 CREATE OR REPLACE FUNCTION evitar_historial_duplicado()

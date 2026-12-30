@@ -173,8 +173,9 @@ const DiademasPage = () => {
             <Headphones size={32} strokeWidth={1.6} />
             <h2>El módulo de diademas aún no está activado</h2>
             <p>
-              Falta crear la tabla en la base de datos. Pídele al administrador que ejecute el
-              archivo <code>backend/sql/crear_diademas.sql</code> en Supabase.
+              Falta crear la tabla en la base de datos. El servidor la crea solo al
+              arrancar: pídele al administrador que vuelva a desplegar el backend y
+              revise sus logs.
             </p>
           </section>
         ) : (

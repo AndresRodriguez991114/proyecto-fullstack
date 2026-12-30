@@ -32,6 +32,17 @@ dns.setDefaultResultOrder("ipv4first");
 // Se importan después de validar el entorno
 const { default: pool } = await import("./db.js");
 const { crearApp } = await import("./app.js");
+const { aplicarMigraciones } = await import("./utils/migraciones.js");
+
+// --- CAMBIOS PENDIENTES EN LA BASE (backend/migraciones/) ---
+// Se aplican antes de recibir peticiones: el código nuevo nunca corre
+// contra una base vieja. Si fallan, el servidor no arranca.
+try {
+  await aplicarMigraciones(pool);
+} catch (err) {
+  console.error("❌ No se pudieron aplicar las migraciones de la base de datos:", err.message);
+  process.exit(1);
+}
 
 const app = crearApp({ pool, jwtExpires: JWT_EXPIRES });
 

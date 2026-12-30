@@ -1,7 +1,7 @@
 -- =============================================================
 --  Módulo de Diademas: tabla de diademas recibidas
---  Ejecutar UNA vez en Supabase (SQL Editor). Es seguro repetirlo:
---  no borra ni modifica nada existente.
+--  Se aplica sola al arrancar el backend (ver utils/migraciones.js).
+--  Es segura en una base donde ya existía: no borra ni modifica nada.
 -- =============================================================
 
 CREATE TABLE IF NOT EXISTS diademas (
