@@ -436,7 +436,7 @@ test("reparación: guarda técnico y fecha elegida; el cierre no puede ser anter
   assert.equal(historial.filter((h) => h.accion === "REPARACIÓN").length, 2);
 });
 
-/* ---------------- Garantías, acta y etiquetas ---------------- */
+/* ---------------- Garantías y etiquetas ---------------- */
 
 test("garantía: se guarda, avisa si vence pronto y no se borra al editar sin ella", async () => {
   const dia = (dias) => new Date(Date.now() + dias * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
@@ -457,12 +457,8 @@ test("garantía: se guarda, avisa si vence pronto y no se borra al editar sin el
   assert.equal(await guardada(), null, "se puede quitar");
 });
 
-test("acta y etiquetas salen en PDF", async () => {
+test("las etiquetas salen en PDF", async () => {
   const esPDF = (r) => r.status === 200 && r.datos.subarray(0, 5).toString() === "%PDF-";
-  assert.ok(esPDF(await pedir("GET", "/api/equipos/1/acta", { token: ana })));
-  assert.equal((await pedir("GET", "/api/equipos/99999/acta", { token: ana })).status, 404);
-  assert.equal((await pedir("GET", "/api/equipos/1/acta")).status, 401);
-
   assert.ok(esPDF(await pedir("POST", "/api/equipos/etiquetas", { token: ana, body: { ids: [1, 2, 2] } })));
   assert.equal((await pedir("POST", "/api/equipos/etiquetas", { token: ana, body: { ids: [] } })).status, 400);
   assert.equal((await pedir("POST", "/api/equipos/etiquetas", { token: ana, body: { ids: Array.from({ length: 501 }, (_, i) => i + 1) } })).status, 400);

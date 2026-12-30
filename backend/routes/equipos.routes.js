@@ -3,7 +3,6 @@ import { responderError } from "../utils/errores.js";
 import { registrarActividad } from "../utils/actividad.js";
 import { anotarEdicion, describirCambios, leerConNombres } from "../utils/cambiosEquipo.js";
 import { diaValido, hoy, sumarDias } from "../utils/fechas.js";
-import generarActa from "../utils/generarActa.js";
 import generarEtiquetas from "../utils/generarEtiquetas.js";
 
 // Con cuántos días de anticipación se avisa que vence una garantía
@@ -447,19 +446,6 @@ export default function registrarEquipos(app, { pool, origenPermitido = () => fa
       responderError(res, err);
     } finally {
       client.release();
-    }
-  });
-
-  // Acta de entrega en PDF, para imprimir y firmar
-  app.get("/api/equipos/:id/acta", auth, async (req, res) => {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Equipo inválido" });
-    try {
-      const equipo = await leerConNombres(pool, id);
-      if (!equipo) return res.status(404).json({ error: "Equipo no encontrado" });
-      generarActa(res, { id, ...equipo }, req.user.nombre);
-    } catch (err) {
-      responderError(res, err);
     }
   });
 

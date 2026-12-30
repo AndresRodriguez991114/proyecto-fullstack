@@ -17,7 +17,6 @@ import {
   Wrench,
   Truck,
   QrCode,
-  FileSignature,
 } from "lucide-react";
 import { hoyLocal, textoDia } from "../fechas";
 import { guardarArchivo, mensajeDeError } from "../descargas";
@@ -513,7 +512,7 @@ const contarEstado = (estado) =>
     navigate("/equipos", { replace: true, state: null });
   }, [verEquipo, loading, equipos, navigate, toast]);
 
-  // Acta y etiquetas: PDF que arma el backend
+  // Etiquetas: PDF que arma el backend
   const [generando, setGenerando] = useState(false);
   const descargarPDF = async (pedir, nombre) => {
     if (generando) return;
@@ -528,12 +527,6 @@ const contarEstado = (estado) =>
       setGenerando(false);
     }
   };
-
-  const descargarActa = (equipo) =>
-    descargarPDF(
-      () => api.get(`/equipos/${equipo.id}/acta`, { responseType: "blob" }),
-      `acta_entrega_${equipo.id}.pdf`
-    );
 
   const descargarEtiquetas = (lista) =>
     descargarPDF(
@@ -1269,16 +1262,6 @@ const validarFormulario = () => {
                     </svg>
                   </i>
                     Ver Historial
-                </button>
-
-                <button
-                  type="button"
-                  className="btn-link-historial"
-                  disabled={generando}
-                  onClick={() => descargarActa(equipoDetalle)}
-                >
-                  <FileSignature size={16} />
-                  Acta de entrega
                 </button>
 
                 <button
