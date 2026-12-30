@@ -1,5 +1,6 @@
 import { auth, soloAdmin, esAdmin } from "../middleware/auth.js";
 import { responderError } from "../utils/errores.js";
+import { entradaAlTaller, diasDesde } from "../utils/tiempoEnTaller.js";
 
 /* Reparaciones, mantenimientos y envíos.
    Se registran ANTES que /api/equipos/:id para que rutas como
@@ -86,6 +87,8 @@ export default function registrarProcesos(app, { pool }) {
 
   // -------------------------------------------------------------
   // 🟢 LISTAR EQUIPOS EN REPARACIÓN O MANTENIMIENTO
+  //    desde = cuándo entró al taller; dias = días completos que lleva
+  //    (null si su historial no lo dice)
   // -------------------------------------------------------------
   app.get("/api/equipos/en-proceso", auth, async (req, res) => {
     try {
@@ -107,7 +110,24 @@ export default function registrarProcesos(app, { pool }) {
         ORDER BY e.id DESC
       `);
 
-      res.json(r.rows);
+      const historial = r.rows.length === 0 ? { rows: [] } : await pool.query(`
+        SELECT h.equipo_id, h.accion, h.fecha, es.nombre AS estado_final
+        FROM historial h
+        LEFT JOIN estados es ON h.estado_final_id = es.id
+        WHERE h.equipo_id = ANY($1::int[])
+        ORDER BY h.fecha DESC, h.id DESC
+      `, [r.rows.map((e) => e.id)]);
+
+      const porEquipo = new Map();
+      for (const h of historial.rows) {
+        if (!porEquipo.has(h.equipo_id)) porEquipo.set(h.equipo_id, []);
+        porEquipo.get(h.equipo_id).push(h);
+      }
+
+      res.json(r.rows.map((e) => {
+        const desde = entradaAlTaller(porEquipo.get(e.id) || []);
+        return { ...e, desde, dias: diasDesde(desde) };
+      }));
     } catch (err) {
       console.error("❌ Error en /equipos/en-proceso:", err);
       responderError(res, err);

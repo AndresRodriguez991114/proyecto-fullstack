@@ -369,6 +369,39 @@ test("catálogos: un usuario normal crea, pero no edita ni elimina", async () =>
   }
 });
 
+/* ---------------- Tiempo en el taller ---------------- */
+
+test("en-proceso dice cuántos días lleva cada equipo en el taller", async () => {
+  const { datos } = await pedir("POST", "/api/equipos", { token: ana, body: { serial: "T1", sn: "SN-TALLER", estado_id: 1 } });
+  const id = datos.equipo.id;
+  const hace = (dias) => new Date(Date.now() - dias * 86_400_000 - 60_000);
+  const registrar = (accion, estado, dias) => pool.query(
+    "INSERT INTO historial (equipo_id, usuario_id, accion, estado_final_id, fecha) VALUES ($1, 2, $2, $3, $4)",
+    [id, accion, estado, hace(dias)]
+  );
+  const dias = async () => (await pedir("GET", "/api/equipos/en-proceso", { token: ana })).datos.find((e) => e.id === id)?.dias;
+
+  await pool.query("DELETE FROM historial WHERE equipo_id = $1", [id]);
+  assert.equal(await dias(), undefined, "activo: no sale en la lista");
+
+  await pool.query("UPDATE equipos SET estado_id = 3 WHERE id = $1", [id]);
+  assert.equal(await dias(), null, "sin historial no se inventa una fecha");
+
+  await registrar("REPARACIÓN", 3, 40);
+  await registrar("FIN REPARACION", 5, 30);
+  await registrar("MANTENIMIENTO", 2, 9);
+  await registrar("REPARACIÓN", 3, 4);
+  await registrar("EQUIPO EDITADO", 3, 1);
+  assert.equal(await dias(), 9, "cuenta desde la última entrada, sin reiniciar al editar");
+
+  await pool.query("DELETE FROM historial WHERE equipo_id = $1", [id]);
+  await registrar("REPARACIÓN", null, 8);
+  assert.equal(await dias(), 8, "registros antiguos sin estado final");
+
+  await pool.query("DELETE FROM historial WHERE equipo_id = $1", [id]);
+  await pool.query("DELETE FROM equipos WHERE id = $1", [id]);
+});
+
 /* ---------------- Copia completa y reportes ---------------- */
 
 test("copia completa: solo administradores, con todo y sin contraseñas", async () => {

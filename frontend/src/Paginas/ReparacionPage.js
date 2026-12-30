@@ -6,6 +6,7 @@ import "../Styles/ReparacionPage.css";
 import { createPortal } from "react-dom";
 import HistorialModal from "../components/HistorialModal";
 import { useToast } from "../components/Notificaciones";
+import { estaDemorado, textoDias } from "../components/tiempoEnTaller";
 import { EstadoBadge, FilasCargando, FilaVacia, PieLegal, textoEstado } from "../components/UIComun";
 
 
@@ -346,15 +347,16 @@ const finalizarReparacion = async () => {
                   <th>Marca</th>
                   <th>Modelo</th>
                   <th>Estado</th>
+                  <th>En taller</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {cargandoLista && <FilasCargando columnas={8} filas={4} />}
+                {cargandoLista && <FilasCargando columnas={9} filas={4} />}
 
                 {!cargandoLista && equiposEnProceso.length === 0 && (
                   <FilaVacia
-                    columnas={8}
+                    columnas={9}
                     titulo="No hay equipos en reparación ni mantenimiento"
                     mensaje="Busca un equipo arriba para registrar una reparación o un mantenimiento."
                   />
@@ -369,6 +371,11 @@ const finalizarReparacion = async () => {
                     <td>{eq.marca}</td>
                     <td>{eq.modelo}</td>
                     <td><EstadoBadge estado={eq.estado} /></td>
+                    <td>
+                      <span className={`dias-taller ${estaDemorado(eq) ? "demorado" : ""}`.trim()}>
+                        {textoDias(eq.dias)}
+                      </span>
+                    </td>
                     <td className="acciones-col">
                       <button
                         type="button"

@@ -12,6 +12,7 @@ import {
 import Sidebar from "../módulos/Sidebar";
 import Header from "../módulos/Header";
 import api from "../api";
+import AlertaDemorados from "./AlertaDemorados";
 import GraficasEquipos from "./GraficasEquipos";
 import { TarjetaStat, PieLegal } from "./UIComun";
 import "../Styles/InicioPage.css";
@@ -135,6 +136,9 @@ const PanelInicio = ({ esAdmin = false }) => {
               etiqueta="Diademas" detalle="Recibidas en total" />
           )}
         </section>
+
+        {/* EQUIPOS DEMORADOS EN EL TALLER */}
+        <AlertaDemorados />
 
         {/* ACCESOS RÁPIDOS */}
         <section className="inicio-atajos">

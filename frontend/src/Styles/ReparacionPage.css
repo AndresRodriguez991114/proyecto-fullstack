@@ -211,3 +211,17 @@
   font-style: italic;
 }
 
+
+/* Tiempo en el taller */
+.dias-taller {
+  white-space: nowrap;
+}
+
+.dias-taller.demorado {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-weight: 700;
+}
