@@ -9,7 +9,7 @@ import {
     eliminarMarca
 } from "../services/marcasService";
 
-const GestionMarcas = () => {
+const GestionMarcas = ({ admin = false }) => {
     const [marca, setMarca] = useState("");
     const [marcas, setMarcas] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -112,34 +112,36 @@ const GestionMarcas = () => {
                                     <span>{item.nombre}</span>
                                 )}
 
-                                <div className="config-actions">
-                                    <button
-                                        className="config-icon-btn"
-                                        title={editando === item.id ? "Guardar marca" : "Editar marca"}
-                                        aria-label={editando === item.id ? "Guardar marca" : "Editar marca"}
-                                        onClick={() => {
-                                            if (editando === item.id) {
-                                                guardarEdicion();
-                                            } else {
-                                                iniciarEdicion(item);
-                                            }
-                                        }}
-                                    >
-                                        <Pencil size={16} />
-                                    </button>
+                                {admin && (
+                                    <div className="config-actions">
+                                        <button
+                                            className="config-icon-btn"
+                                            title={editando === item.id ? "Guardar marca" : "Editar marca"}
+                                            aria-label={editando === item.id ? "Guardar marca" : "Editar marca"}
+                                            onClick={() => {
+                                                if (editando === item.id) {
+                                                    guardarEdicion();
+                                                } else {
+                                                    iniciarEdicion(item);
+                                                }
+                                            }}
+                                        >
+                                            <Pencil size={16} />
+                                        </button>
 
-                                    <button
-                                        className="config-icon-btn delete"
-                                        title="Eliminar marca"
-                                        aria-label="Eliminar marca"
-                                        onClick={() => {
-                                            setMarcaEliminar(item);
-                                            setModalEliminar(true);
-                                        }}
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
-                                </div>
+                                        <button
+                                            className="config-icon-btn delete"
+                                            title="Eliminar marca"
+                                            aria-label="Eliminar marca"
+                                            onClick={() => {
+                                                setMarcaEliminar(item);
+                                                setModalEliminar(true);
+                                            }}
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         ))
                     )}

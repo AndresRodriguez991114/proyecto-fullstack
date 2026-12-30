@@ -9,7 +9,7 @@ import {
     eliminarDepartamento
 } from "../services/departamentosService";
 
-const GestionDepartamentos = () => {
+const GestionDepartamentos = ({ admin = false }) => {
     const [departamento, setDepartamento] = useState("");
     const [departamentos, setDepartamentos] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -115,34 +115,36 @@ const GestionDepartamentos = () => {
                                     <span>{item.nombre}</span>
                                 )}
 
-                                <div className="config-actions">
-                                    <button
-                                        className="config-icon-btn"
-                                        title={editando === item.id ? "Guardar departamento" : "Editar departamento"}
-                                        aria-label={editando === item.id ? "Guardar departamento" : "Editar departamento"}
-                                        onClick={() => {
-                                            if (editando === item.id) {
-                                                guardarEdicion();
-                                            } else {
-                                                iniciarEdicion(item);
-                                            }
-                                        }}
-                                    >
-                                        <Pencil size={16} />
-                                    </button>
+                                {admin && (
+                                    <div className="config-actions">
+                                        <button
+                                            className="config-icon-btn"
+                                            title={editando === item.id ? "Guardar departamento" : "Editar departamento"}
+                                            aria-label={editando === item.id ? "Guardar departamento" : "Editar departamento"}
+                                            onClick={() => {
+                                                if (editando === item.id) {
+                                                    guardarEdicion();
+                                                } else {
+                                                    iniciarEdicion(item);
+                                                }
+                                            }}
+                                        >
+                                            <Pencil size={16} />
+                                        </button>
 
-                                    <button
-                                        className="config-icon-btn delete"
-                                        title="Eliminar departamento"
-                                        aria-label="Eliminar departamento"
-                                        onClick={() => {
-                                            setDepartamentoEliminar(item);
-                                            setModalEliminar(true);
-                                        }}
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
-                                </div>
+                                        <button
+                                            className="config-icon-btn delete"
+                                            title="Eliminar departamento"
+                                            aria-label="Eliminar departamento"
+                                            onClick={() => {
+                                                setDepartamentoEliminar(item);
+                                                setModalEliminar(true);
+                                            }}
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         ))
                     )}

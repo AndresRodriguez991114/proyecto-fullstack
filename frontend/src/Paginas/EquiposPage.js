@@ -29,6 +29,14 @@ import {
   textoEstado,
 } from "../components/UIComun";
 
+// Filas por página: se recuerda la última elección en este navegador
+const CLAVE_FILAS = "equiposFilasPorPagina";
+const OPCIONES_FILAS = [10, 20, 50, 100, "all"];
+
+const leerFilasPorPagina = () => {
+  const guardado = localStorage.getItem(CLAVE_FILAS);
+  return OPCIONES_FILAS.find((o) => String(o) === guardado) ?? 10;
+};
 
 const EquiposPage = () => {
   const toast = useToast();
@@ -41,7 +49,7 @@ const EquiposPage = () => {
   const [equipos, setEquipos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [paginaActual, setPaginaActual] = useState(1);
-  const [registrosPorPagina, setRegistrosPorPagina] = useState(10);
+  const [registrosPorPagina, setRegistrosPorPagina] = useState(leerFilasPorPagina);
   
   // Equipo cuyo historial se está mostrando (null = modal cerrado)
   const [equipoHistorial, setEquipoHistorial] = useState(null);
@@ -746,14 +754,13 @@ const validarFormulario = () => {
                           : Number(e.target.value);
 
                       setRegistrosPorPagina(valor);
+                      localStorage.setItem(CLAVE_FILAS, String(valor));
                       setPaginaActual(1);
                     }}
                   >
-                    <option value={10}>10</option>
-                    <option value={20}>20</option>
-                    <option value={50}>50</option>
-                    <option value={100}>100</option>
-                    <option value="all">Todos</option>
+                    {OPCIONES_FILAS.map((o) => (
+                      <option key={o} value={o}>{o === "all" ? "Todos" : o}</option>
+                    ))}
                   </select>
                 </div>
               </div>

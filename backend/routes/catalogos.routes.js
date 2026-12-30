@@ -1,7 +1,9 @@
-import { auth, soloAdmin, esAdmin } from "../middleware/auth.js";
+import { auth, soloAdmin } from "../middleware/auth.js";
 import { responderError } from "../utils/errores.js";
 
-/* Estados, tipos, marcas, modelos y departamentos */
+/* Estados, tipos, marcas, modelos y departamentos.
+   Crear puede cualquier usuario (se usa al registrar equipos);
+   editar y eliminar, solo un administrador. */
 export default function registrarCatalogos(app, { pool }) {
   // -------------------------------------------------------------
   //     🟢 LISTAR ESTADOS (PROTEGIDO)
@@ -24,6 +26,106 @@ export default function registrarCatalogos(app, { pool }) {
     try {
       const r = await pool.query("SELECT id, nombre FROM tipos_de_equipos ORDER BY id ASC");
       res.json(r.rows);
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 CREAR TIPO DE EQUIPO
+  // -------------------------------------------------------------
+  app.post("/api/tipos", auth, async (req, res) => {
+    try {
+      const nombre = String(req.body?.nombre ?? "").trim();
+
+      if (!nombre) {
+        return res.status(400).json({ error: "El nombre del tipo es obligatorio" });
+      }
+
+      const existe = await pool.query(
+        "SELECT id FROM tipos_de_equipos WHERE LOWER(nombre) = LOWER($1)",
+        [nombre]
+      );
+
+      if (existe.rows.length > 0) {
+        return res.status(409).json({ error: "Ya existe un tipo con ese nombre" });
+      }
+
+      const result = await pool.query(
+        "INSERT INTO tipos_de_equipos (nombre) VALUES ($1) RETURNING id, nombre",
+        [nombre]
+      );
+
+      res.status(201).json(result.rows[0]);
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 ACTUALIZAR TIPO DE EQUIPO
+  // -------------------------------------------------------------
+  app.put("/api/tipos/:id", auth, soloAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const nombre = String(req.body?.nombre ?? "").trim();
+
+      if (!nombre) {
+        return res.status(400).json({ error: "El nombre del tipo es obligatorio" });
+      }
+
+      const existe = await pool.query(
+        "SELECT id FROM tipos_de_equipos WHERE LOWER(nombre) = LOWER($1) AND id != $2",
+        [nombre, id]
+      );
+
+      if (existe.rows.length > 0) {
+        return res.status(409).json({ error: "Ya existe un tipo con ese nombre" });
+      }
+
+      const result = await pool.query(
+        "UPDATE tipos_de_equipos SET nombre = $1 WHERE id = $2 RETURNING id, nombre",
+        [nombre, id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Tipo no encontrado" });
+      }
+
+      res.json(result.rows[0]);
+    } catch (err) {
+      responderError(res, err);
+    }
+  });
+
+  // -------------------------------------------------------------
+  //     🟢 ELIMINAR TIPO DE EQUIPO
+  // -------------------------------------------------------------
+  app.delete("/api/tipos/:id", auth, soloAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+
+      // Se revisa aquí y no solo con la llave foránea, para que nunca
+      // queden equipos o modelos sin tipo
+      const equipos = await pool.query("SELECT id FROM equipos WHERE tipo_id = $1 LIMIT 1", [id]);
+      const modelos = await pool.query("SELECT id FROM modelos WHERE tipo_id = $1 LIMIT 1", [id]);
+
+      if (equipos.rows.length > 0 || modelos.rows.length > 0) {
+        return res.status(409).json({
+          error: "No se puede eliminar porque hay equipos o modelos de este tipo."
+        });
+      }
+
+      const result = await pool.query(
+        "DELETE FROM tipos_de_equipos WHERE id = $1 RETURNING id",
+        [id]
+      );
+
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Tipo no encontrado" });
+      }
+
+      res.json({ msg: "Tipo eliminado correctamente" });
     } catch (err) {
       responderError(res, err);
     }
@@ -76,7 +178,7 @@ export default function registrarCatalogos(app, { pool }) {
   // -------------------------------------------------------------
   //     🟢 ACTUALIZAR MARCA
   // -------------------------------------------------------------
-  app.put("/api/marcas/:id", auth, async (req, res) => {
+  app.put("/api/marcas/:id", auth, soloAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       const nombre = (req.body.nombre || "").trim();
@@ -113,7 +215,7 @@ export default function registrarCatalogos(app, { pool }) {
   // -------------------------------------------------------------
   //     🟢 ELIMINAR MARCA
   // -------------------------------------------------------------
-  app.delete("/api/marcas/:id", auth, async (req, res) => {
+  app.delete("/api/marcas/:id", auth, soloAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       const result = await pool.query(
@@ -199,7 +301,7 @@ export default function registrarCatalogos(app, { pool }) {
   // -------------------------------------------------------------
   //     🟢 ACTUALIZAR MODELO
   // -------------------------------------------------------------
-  app.put("/api/modelos/:id", auth, async (req, res) => {
+  app.put("/api/modelos/:id", auth, soloAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       const nombre = (req.body.nombre || "").trim();
@@ -242,7 +344,7 @@ export default function registrarCatalogos(app, { pool }) {
   // -------------------------------------------------------------
   //     🟢 ELIMINAR MODELO
   // -------------------------------------------------------------
-  app.delete("/api/modelos/:id", auth, async (req, res) => {
+  app.delete("/api/modelos/:id", auth, soloAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       const result = await pool.query(
@@ -308,7 +410,7 @@ export default function registrarCatalogos(app, { pool }) {
   // -------------------------------------------------------------
   //     🟢 ACTUALIZAR DEPARTAMENTO
   // -------------------------------------------------------------
-  app.put("/api/departamentos/:id", auth, async (req, res) => {
+  app.put("/api/departamentos/:id", auth, soloAdmin, async (req, res) => {
     try {
       const { id } = req.params;
       const nombre = (req.body.nombre || "").trim();
@@ -345,7 +447,7 @@ export default function registrarCatalogos(app, { pool }) {
   // -------------------------------------------------------------
   //     🟢 ELIMINAR DEPARTAMENTO
   // -------------------------------------------------------------
-  app.delete("/api/departamentos/:id", auth, async (req, res) => {
+  app.delete("/api/departamentos/:id", auth, soloAdmin, async (req, res) => {
     try {
       const { id } = req.params;
 

@@ -4,9 +4,10 @@ import { useToast } from "../components/Notificaciones";
 import ConfirmModal from "../components/ConfirmModal";
 import { obtenerModelos, crearModelo, actualizarModelo, eliminarModelo } from "../services/modelosService";
 import { obtenerMarcas } from "../services/marcasService";
-import api from "../api";
+import { obtenerTipos } from "../services/tiposService";
 
-const GestionModelos = () => {
+// recargar: cambia cuando se modifican los tipos, para volver a pedir los datos
+const GestionModelos = ({ admin = false, recargar = 0 }) => {
     const [modelo, setModelo] = useState("");
     const [marcaId, setMarcaId] = useState("");
     const [tipoId, setTipoId] = useState("");
@@ -21,11 +22,6 @@ const GestionModelos = () => {
     const toast = useToast();
     const [modalEliminar, setModalEliminar] = useState(false);
     const [modeloEliminar, setModeloEliminar] = useState(null);
-
-    const obtenerTipos = useCallback(async () => {
-        const { data } = await api.get("/tipos");
-        return data;
-    }, []);
 
     const cargarDatos = useCallback(async () => {
         try {
@@ -44,7 +40,7 @@ const GestionModelos = () => {
         } finally {
             setLoading(false);
         }
-    }, [obtenerTipos, toast]);
+    }, [toast]);
 
     const guardarModelo = async () => {
         if (!modelo.trim() || !marcaId) return;
@@ -105,7 +101,7 @@ const GestionModelos = () => {
 
     useEffect(() => {
         cargarDatos();
-    }, [cargarDatos]);
+    }, [cargarDatos, recargar]);
 
     return (
         <div className="config-card">
@@ -161,38 +157,40 @@ const GestionModelos = () => {
                                     <div>
                                         <strong>{item.nombre}</strong>
                                         <br />
-                                        <small>{item.marca || "Sin marca"}</small>
+                                        <small>{item.marca || "Sin marca"}{item.tipo ? ` · ${item.tipo}` : ""}</small>
                                     </div>
                                 )}
 
-                                <div className="config-actions">
-                                    <button
-                                        className="config-icon-btn"
-                                        title={editando === item.id ? "Guardar modelo" : "Editar modelo"}
-                                        aria-label={editando === item.id ? "Guardar modelo" : "Editar modelo"}
-                                        onClick={() => {
-                                            if (editando === item.id) {
-                                                guardarEdicion();
-                                            } else {
-                                                iniciarEdicion(item);
-                                            }
-                                        }}
-                                    >
-                                        <Pencil size={16} />
-                                    </button>
+                                {admin && (
+                                    <div className="config-actions">
+                                        <button
+                                            className="config-icon-btn"
+                                            title={editando === item.id ? "Guardar modelo" : "Editar modelo"}
+                                            aria-label={editando === item.id ? "Guardar modelo" : "Editar modelo"}
+                                            onClick={() => {
+                                                if (editando === item.id) {
+                                                    guardarEdicion();
+                                                } else {
+                                                    iniciarEdicion(item);
+                                                }
+                                            }}
+                                        >
+                                            <Pencil size={16} />
+                                        </button>
 
-                                    <button
-                                        className="config-icon-btn delete"
-                                        title="Eliminar modelo"
-                                        aria-label="Eliminar modelo"
-                                        onClick={() => {
-                                            setModeloEliminar(item);
-                                            setModalEliminar(true);
-                                        }}
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
-                                </div>
+                                        <button
+                                            className="config-icon-btn delete"
+                                            title="Eliminar modelo"
+                                            aria-label="Eliminar modelo"
+                                            onClick={() => {
+                                                setModeloEliminar(item);
+                                                setModalEliminar(true);
+                                            }}
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         ))
                     )}

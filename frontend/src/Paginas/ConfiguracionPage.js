@@ -2,10 +2,12 @@ import React, { useState } from "react";
 import Sidebar from "../módulos/Sidebar";
 import { PieLegal } from "../components/UIComun";
 import Header from "../módulos/Header";
+import { esAdmin } from "../auth/sesion";
 import "../Styles/Configuracion.css";
 
 import AjustesGenerales from "../configuracion/AjustesGenerales";
 import AccesosRapidos from "../configuracion/AccesosRapidos";
+import GestionTipos from "../configuracion/GestionTipos";
 import GestionMarcas from "../configuracion/GestionMarcas";
 import GestionModelos from "../configuracion/GestionModelos";
 import GestionDepartamentos from "../configuracion/GestionDepartamentos";
@@ -15,6 +17,12 @@ const ConfiguracionPage = () => {
     const [menuOpen,setMenuOpen]=useState(false);
 
     const user=JSON.parse(localStorage.getItem("user")||"{}");
+
+    // Editar y eliminar catálogos es solo de administradores (el backend también lo exige)
+    const admin=esAdmin(user);
+
+    // Sube con cada cambio en los tipos, para que Modelos muestre la lista nueva
+    const [cambiosTipos,setCambiosTipos]=useState(0);
 
     return(
 
@@ -30,7 +38,7 @@ const ConfiguracionPage = () => {
 
                 <Header
                     title="Configuración"
-                    descripcion="Apariencia, copias de seguridad y catálogos (marcas, modelos, departamentos)"
+                    descripcion="Apariencia, copias de seguridad y catálogos (tipos, marcas, modelos, departamentos)"
                     menuOpen={menuOpen}
                     setMenuOpen={setMenuOpen}
                 />
@@ -47,11 +55,13 @@ const ConfiguracionPage = () => {
 
                     <div className="config-right">
 
-                        <GestionMarcas/>
+                        <GestionTipos admin={admin} onCambio={()=>setCambiosTipos((n)=>n+1)}/>
 
-                        <GestionModelos/>
+                        <GestionMarcas admin={admin}/>
 
-                        <GestionDepartamentos/>
+                        <GestionModelos admin={admin} recargar={cambiosTipos}/>
+
+                        <GestionDepartamentos admin={admin}/>
 
                     </div>
 

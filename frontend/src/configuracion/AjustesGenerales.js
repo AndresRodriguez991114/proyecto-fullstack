@@ -1,17 +1,18 @@
 import React, { useEffect, useState } from "react";
-import { Palette, Sun, Moon, Check } from "lucide-react";
-import { leerTema, aplicarTema, escucharTema } from "../tema";
+import { Palette, Sun, Moon, MonitorSmartphone, Check } from "lucide-react";
+import { leerPreferencia, aplicarTema, escucharTema } from "../tema";
 
 const OPCIONES = [
   { valor: "light", texto: "Claro", icono: Sun },
   { valor: "dark", texto: "Oscuro", icono: Moon },
+  { valor: "auto", texto: "Automático", icono: MonitorSmartphone },
 ];
 
 // Apariencia: el tema elegido aquí y el botón del encabezado están sincronizados
 const AjustesGenerales = () => {
-  const [tema, setTema] = useState(leerTema);
+  const [tema, setTema] = useState(leerPreferencia);
 
-  useEffect(() => escucharTema(setTema), []);
+  useEffect(() => escucharTema(() => setTema(leerPreferencia())), []);
 
   return (
     <div className="config-card" id="ajustes-generales">
@@ -23,7 +24,7 @@ const AjustesGenerales = () => {
 
       <div className="config-card-body">
         <p className="config-ayuda">
-          Elige cómo se ve el sistema en este navegador.
+          Elige cómo se ve el sistema en este navegador. Automático usa el tema de tu dispositivo.
         </p>
 
         <div className="config-temas" role="radiogroup" aria-label="Tema">

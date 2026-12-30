@@ -529,6 +529,17 @@
   color: #c4b5fd;
 }
 
+/* Automático ocupa toda la fila de abajo */
+.config-tema.auto {
+  grid-column: 1 / -1;
+}
+
+.config-tema.auto .config-tema-muestra {
+  height: 40px;
+  background: linear-gradient(100deg, #e8ecfb 50%, #24143c 50%);
+  color: #8f55ff;
+}
+
 .config-tema-texto {
   font-size: 14px;
   font-weight: 600;

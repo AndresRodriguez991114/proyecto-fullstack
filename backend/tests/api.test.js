@@ -313,6 +313,44 @@ test("borrar una marca en uso → 409 con mensaje claro", async () => {
   assert.doesNotMatch(JSON.stringify(r.datos), /constraint|violates|foreign/i);
 });
 
+test("tipos de equipo: crear, validar, editar y eliminar", async () => {
+  let r = await pedir("POST", "/api/tipos", { token: ana, body: { nombre: "  Monitor " } });
+  assert.equal(r.status, 201);
+  assert.equal(r.datos.nombre, "Monitor");
+  const { id } = r.datos;
+
+  assert.equal((await pedir("POST", "/api/tipos", { token: ana, body: { nombre: " " } })).status, 400);
+  assert.equal((await pedir("POST", "/api/tipos", { token: ana, body: { nombre: "monitor" } })).status, 409);
+  assert.equal((await pedir("PUT", `/api/tipos/${id}`, { token: adm, body: { nombre: "LAPTOP" } })).status, 409);
+
+  r = await pedir("PUT", `/api/tipos/${id}`, { token: adm, body: { nombre: "Pantalla" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.datos.nombre, "Pantalla");
+
+  assert.equal((await pedir("DELETE", `/api/tipos/${id}`, { token: adm })).status, 200);
+  assert.equal((await pedir("DELETE", `/api/tipos/${id}`, { token: adm })).status, 404);
+
+  r = await pedir("DELETE", "/api/tipos/1", { token: adm });
+  assert.equal(r.status, 409, "en uso");
+  assert.match(r.datos.error, /equipos o modelos/);
+});
+
+test("catálogos: un usuario normal crea, pero no edita ni elimina", async () => {
+  for (const catalogo of ["tipos", "marcas", "modelos", "departamentos"]) {
+    const ruta = `/api/${catalogo}`;
+    const creado = await pedir("POST", ruta, { token: ana, body: { nombre: "Temporal", marca_id: 1 } });
+    assert.equal(creado.status, 201, catalogo);
+
+    const deUno = `${ruta}/${creado.datos.id}`;
+    const body = { nombre: "Cambiado", marca_id: 1 };
+    assert.equal((await pedir("PUT", deUno, { token: ana, body })).status, 403, catalogo);
+    assert.equal((await pedir("DELETE", deUno, { token: ana })).status, 403, catalogo);
+
+    assert.equal((await pedir("PUT", deUno, { token: adm, body })).status, 200, catalogo);
+    assert.equal((await pedir("DELETE", deUno, { token: adm })).status, 200, catalogo);
+  }
+});
+
 /* ---------------- Importar ---------------- */
 
 test("importar Excel: revisa, importa las válidas y deja historial", async () => {

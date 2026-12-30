@@ -10,9 +10,7 @@ import {
 import { esAdmin } from "../auth/sesion";
 import { useToast } from "../components/Notificaciones";
 import api from "../api";
-import { crearMarca } from "../services/marcasService";
-import { crearModelo } from "../services/modelosService";
-import { crearDepartamento } from "../services/departamentosService";
+import { restaurarCatalogos } from "./restaurarCatalogos";
 
 const AccesosRapidos = () => {
   const navigate = useNavigate();
@@ -26,15 +24,17 @@ const AccesosRapidos = () => {
 
   const descargarCopia = async () => {
     try {
-      const [marcas, modelos, departamentos] = await Promise.all([
+      const [tipos, marcas, modelos, departamentos] = await Promise.all([
+        api.get("/tipos"),
         api.get("/marcas"),
         api.get("/modelos"),
         api.get("/departamentos")
       ]);
 
       const copia = {
-        version: 1,
+        version: 2,
         fecha: new Date().toISOString(),
+        tipos: tipos.data,
         marcas: marcas.data,
         modelos: modelos.data,
         departamentos: departamentos.data
@@ -59,46 +59,22 @@ const AccesosRapidos = () => {
     if (!archivo) return;
 
     try {
-      const contenido = JSON.parse(await archivo.text());
-      if (!Array.isArray(contenido.marcas) || !Array.isArray(contenido.modelos) || !Array.isArray(contenido.departamentos)) {
-        throw new Error("El archivo no tiene el formato de una copia válida.");
+      let contenido;
+      try {
+        contenido = JSON.parse(await archivo.text());
+      } catch {
+        throw new Error("El archivo no es una copia válida (.json).");
       }
 
-      const marcasCreadas = new Map();
-      for (const marca of contenido.marcas) {
-        try {
-          const creada = await crearMarca(marca.nombre);
-          marcasCreadas.set(marca.id, creada.id);
-        } catch (error) {
-          if (error.response?.status !== 409) throw error;
-        }
+      const omitidos = await restaurarCatalogos(api, contenido);
+      if (omitidos.length > 0) {
+        mostrarToast("warning", "Restaurado con omisiones", `No se importaron estos modelos porque no tienen marca: ${omitidos.join(", ")}. Recarga la página para ver los cambios.`);
+      } else {
+        mostrarToast("success", "Sistema restaurado", "La configuración se importó correctamente. Recarga la página para ver los cambios.");
       }
-
-      for (const departamento of contenido.departamentos) {
-        try {
-          await crearDepartamento(departamento.nombre);
-        } catch (error) {
-          if (error.response?.status !== 409) throw error;
-        }
-      }
-
-      for (const modelo of contenido.modelos) {
-        try {
-          const marcaId = marcasCreadas.get(modelo.marca_id) || modelo.marca_id;
-          await crearModelo({
-            nombre: modelo.nombre,
-            marca_id: Number(marcaId),
-            tipo_id: modelo.tipo_id ? Number(modelo.tipo_id) : null
-          });
-        } catch (error) {
-          if (error.response?.status !== 409) throw error;
-        }
-      }
-
-      mostrarToast("success", "Sistema restaurado", "La configuración se importó correctamente. Recarga la página para ver los cambios.");
     } catch (error) {
       console.error(error);
-      mostrarToast("error", "Error", error.message || "No se pudo restaurar la copia.");
+      mostrarToast("error", "Error", error.response?.data?.error || error.message || "No se pudo restaurar la copia.");
     }
   };
 
@@ -117,7 +93,7 @@ const AccesosRapidos = () => {
             <DatabaseBackup size={20} />
             <span className="config-shortcut-texto">
               <strong>Copia de seguridad</strong>
-              <small>Descarga marcas, modelos y departamentos</small>
+              <small>Descarga tipos, marcas, modelos y departamentos</small>
             </span>
           </div>
 
